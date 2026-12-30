@@ -65,6 +65,19 @@ async def glasses(stack):
         yield app
 
 
+def test_setup_command(stack):
+    link = stack.hermes("eyeline", "link").strip()
+    assert link == f"https://glasses.example.com/#k={stack.token}" and len(stack.token) >= 43
+    for bad in ("http://glasses.example.com", "https://glasses.example.com/path", "glasses.example.com"):
+        with pytest.raises(RuntimeError, match="must look like"):
+            stack.hermes("eyeline", "setup", "--url", bad)
+    stack.hermes("eyeline", "setup")
+    assert stack.hermes("eyeline", "link").strip() == link
+    assert stack.token not in stack.hermes("eyeline", "setup", "--new-token")
+    changed = stack.hermes("eyeline", "link").strip()
+    assert changed.startswith("https://glasses.example.com/#k=") and changed != link
+
+
 async def test_answer_streams_and_is_spoken(glasses):
     await glasses.say("how is the weather")
     speak = await glasses.next("speak")

@@ -1,6 +1,7 @@
 """Declares the channel, its hooks, tools, skill and `hermes eyeline` commands."""
 
 import secrets as random
+from collections.abc import Mapping
 from urllib.parse import urlsplit
 
 from hermes_sdk import CliContext, CliResult, HookContext, Plugin, Services, input, stream, tool
@@ -47,7 +48,7 @@ def _link(services: Services) -> str:
 
 def _add_commands(plugin: Plugin) -> None:
     @plugin.cli_command("eyeline", "Set up and connect Meta Ray-Ban Display glasses")
-    def overview(ctx: CliContext, args: object) -> str:
+    def overview(ctx: CliContext, args: Mapping[str, object]) -> str:
         return "Use: hermes eyeline setup | hermes eyeline link"
 
     @plugin.cli_command(
@@ -58,15 +59,15 @@ def _add_commands(plugin: Plugin) -> None:
             CliArgument("--new-token", "Replace the link. The old one stops working", flag=True),
         ),
     )
-    def setup(ctx: CliContext, args: object) -> CliResult:
+    def setup(ctx: CliContext, args: Mapping[str, object]) -> CliResult:
         services = ctx.services
-        url = str(getattr(args, "url", None) or "").strip().rstrip("/")
+        url = str(args.get("url") or "").strip().rstrip("/")
         if url:
             parts = urlsplit(url)
             if parts.scheme != "https" or not parts.netloc or parts.path or parts.query or parts.fragment:
                 return CliResult("The address must look like https://glasses.example.com", 2)
             services.settings.set("public_url", url)
-        if getattr(args, "new_token", False) or not _configured(services):
+        if args.get("new_token") or not _configured(services):
             services.secrets.set("EYELINE_TOKEN", random.token_urlsafe(32))
         # Needed when GATEWAY_ALLOWED_USERS is set. Scheduled jobs deliver to the home channel.
         services.secrets.set("EYELINE_ALLOWED_USERS", WEARER)
@@ -81,7 +82,7 @@ def _add_commands(plugin: Plugin) -> None:
         )
 
     @plugin.cli_command("eyeline link", "Show the private link for the glasses")
-    def link(ctx: CliContext, args: object) -> CliResult:
+    def link(ctx: CliContext, args: Mapping[str, object]) -> CliResult:
         if not _configured(ctx.services):
             return CliResult("Not set up yet. Run: hermes eyeline setup", 1)
         return CliResult(_link(ctx.services))
