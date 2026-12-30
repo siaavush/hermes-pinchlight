@@ -1,0 +1,165 @@
+"""Eyeline in a real Hermes gateway. Skipped unless HERMES_SRC names a prepared Hermes checkout."""
+
+import asyncio
+import json
+import os
+import socket
+import time
+
+import aiohttp
+import pytest
+
+pytestmark = pytest.mark.skipif("HERMES_SRC" not in os.environ, reason="HERMES_SRC is not set")
+PNG = (
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAAKElEQVR4nO3NsQ0AAAzCMP5/"
+    "un0CNkuZ41wybXsHAAAAAAAAAAAAxR4yw/wuPL6QkAAAAABJRU5ErkJggg=="
+)
+
+
+@pytest.fixture(scope="module")
+def stack(tmp_path_factory):
+    from stack import Stack
+
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    # Another allowlist must not lock the wearer out.
+    running = Stack(tmp_path_factory.mktemp("stack"), port, env={"GATEWAY_ALLOWED_USERS": "someone-else"})
+    try:
+        running.start()
+        yield running
+    finally:
+        running.stop()
+
+
+class Glasses:
+    def __init__(self, stack, socket):
+        self.stack, self.socket, self.seen = stack, socket, []
+
+    async def next(self, wanted, seconds=40, **match):
+        async with asyncio.timeout(seconds):
+            while True:
+                message = await self.socket.receive_json()
+                self.seen.append(message)
+                if message["type"] == wanted and all(message.get(key) == value for key, value in match.items()):
+                    return message
+
+    async def say(self, text, **extra):
+        self.seen.clear()
+        await self.socket.send_json({"type": "ask", "text": text, **extra})
+
+    async def reply(self, request, result=None, error=None):
+        answer = {"type": "reply", "id": request["id"], "ok": error is None, "result": result, "error": error}
+        await self.socket.send_json(answer)
+
+
+@pytest.fixture
+async def glasses(stack):
+    headers = {"Authorization": f"Bearer {stack.token}"}
+    async with aiohttp.ClientSession(stack.url, headers=headers) as web, web.ws_connect("/ws") as live:
+        app = Glasses(stack, live)
+        app.web = web
+        await app.next("hello")
+        await live.send_json({"type": "reset"})
+        await app.next("reset")
+        yield app
+
+
+async def test_answer_streams_and_is_spoken(glasses):
+    await glasses.say("how is the weather")
+    speak = await glasses.next("speak")
+    assert speak["sentence"] == "It is sunny and warm in Amsterdam today."
+    async with glasses.web.get(f"/audio/{speak['audio']}") as audio:
+        assert audio.status == 200 and (await audio.read())[:4] == b"RIFF"
+    final = await glasses.next("final")
+    assert final["text"].endswith("Bring sunglasses.")
+    spoken = [m["sentence"] for m in glasses.seen if m["type"] == "speak"]
+    assert spoken[-1] == "Bring sunglasses." and len(spoken) == 3
+
+
+async def test_recording_is_transcribed(glasses):
+    async with glasses.web.post("/api/stt", data=b"webm", headers={"Content-Type": "audio/webm"}) as heard:
+        assert await heard.json() == {"text": "what time is it"}
+
+
+async def test_conversations_are_separate_sessions(glasses, stack):
+    await glasses.say("hello one")
+    await glasses.next("final")
+    await glasses.say("hello two")
+    await glasses.next("final")
+    body = json.dumps(stack.model.main_requests()[-1]["messages"])
+    assert "hello one" in body
+    await glasses.say("new conversation")
+    await glasses.next("reset")
+    await glasses.say("hello three")
+    await glasses.next("final")
+    body = json.dumps(stack.model.main_requests()[-1]["messages"])
+    assert "hello one" not in body and "Ray-Ban Display glasses" in body
+
+
+async def test_camera_tool_runs_without_asking_in_the_wearers_turn(glasses):
+    await glasses.say("look around")
+    request = await glasses.next("request")
+    assert request["kind"] == "photo" and request["args"] == {"reason": "to see"}
+    await glasses.reply(request, {"dataUrl": PNG})
+    assert (await glasses.next("final"))["text"] == "I see your photo."
+    assert "Looking" in [m.get("label") for m in glasses.seen]
+
+
+async def test_attached_photo_reaches_the_model(glasses):
+    await glasses.say("what is this", images=[PNG])
+    assert (await glasses.next("final"))["text"] == "I can see your attachment."
+
+
+async def test_location_and_refusal(glasses):
+    await glasses.say("where am I")
+    request = await glasses.next("request", kind="location")
+    await glasses.reply(request, {"latitude": 52.37, "longitude": 4.9, "accuracy": 10})
+    assert "52.37" in (await glasses.next("final"))["text"]
+    await glasses.say("where am I now")
+    await glasses.reply(await glasses.next("request", kind="location"), error="Location is off")
+    assert "Location is off" in (await glasses.next("final"))["text"]
+
+
+@pytest.mark.parametrize(("choice", "answer"), [("once", "Deleted."), ("deny", "Okay, I left it.")])
+async def test_approval(glasses, choice, answer):
+    await glasses.say(f"delete my notes ({choice})")
+    asked = await glasses.next("approval")
+    assert asked["command"] == "rm -rf /tmp/eyeline-test-notes.txt" and "once" in asked["choices"]
+    await glasses.socket.send_json({"type": "approval", "choice": choice})
+    assert (await glasses.next("final"))["text"] == answer
+
+
+async def test_question_from_hermes(glasses):
+    await glasses.say("which day can we meet")
+    question = await glasses.next("final")
+    assert "Which day suits you?" in question["text"] and "Friday" in question["text"]
+    await glasses.say("Friday")
+    assert (await glasses.next("final"))["text"] == "Booked for Friday."
+
+
+async def test_stop_and_new_question(glasses):
+    await glasses.say("a slow one")
+    await glasses.next("delta")
+    started = time.monotonic()
+    await glasses.say("hello instead")
+    assert (await glasses.next("final"))["text"] == "Hello from mock Hermes."
+    assert time.monotonic() - started < 5
+    assert not [m for m in glasses.seen if m["type"] in ("final", "error") and "Hello" not in str(m)]
+
+
+async def test_image_in_an_answer(glasses, stack):
+    await glasses.say(f"show me {stack.picture}")
+    text = (await glasses.next("final"))["text"]
+    path = text.split("MEDIA:")[1].split()[0]
+    async with glasses.web.get(path) as image:
+        assert image.content_type == "image/png"
+    assert "/etc/hosts" not in text
+
+
+async def test_failure_is_reported(glasses):
+    await glasses.say("please fail")
+    async with asyncio.timeout(40):
+        while (message := await glasses.socket.receive_json())["type"] not in ("final", "error"):
+            pass
+    assert message

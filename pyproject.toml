@@ -10,4 +10,4 @@ ignore = ["ASYNC109", "ASYNC110", "RUF001", "S101"]
 known-first-party = ["eyeline", "helpers"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S106"]
+"tests/*" = ["S106", "S310", "S603"]
