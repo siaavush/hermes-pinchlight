@@ -1,0 +1,159 @@
+"""Declares the channel, its hooks, tools, skill and `hermes eyeline` commands."""
+
+import secrets as random
+from urllib.parse import urlsplit
+
+from hermes_sdk import CliContext, CliResult, HookContext, Plugin, Services, input, stream, tool
+from hermes_sdk.commands import CliArgument
+from hermes_sdk.hooks import HumanWaitStarted, StreamDelta, ToolFinished, ToolStarted
+from hermes_sdk.platform import Platform, PlatformSettings, PlatformTraits
+
+from .server import MIN_TOKEN_CHARS
+from .tools import add_tools
+from .transport import DEFAULT_HOST, DEFAULT_PORT, PLATFORM, WEARER, Transport
+
+HINT = (
+    "You are speaking through the wearer's Meta Ray-Ban Display glasses. Your reply is read aloud and shown on a small "
+    "display: answer in short, speakable prose, with no markdown, tables, lists or URLs unless asked. Reply in the "
+    "language the wearer used. When the request needs sight and no photo is attached, call eyeline_capture_photo (or "
+    "eyeline_record_clip for motion), then vision_analyze on the path it returns. Call eyeline_get_location for "
+    '"where am I" or nearby questions. Use eyeline_confirm before doing anything irreversible.'
+)
+
+
+def _token(services: Services) -> str:
+    return services.secrets.get("EYELINE_TOKEN") or ""
+
+
+def _configured(services: Services) -> bool:
+    return len(_token(services)) >= MIN_TOKEN_CHARS
+
+
+def _seed(services: Services) -> dict[str, object]:
+    return {
+        "host": services.settings.get("host", DEFAULT_HOST),
+        "port": services.settings.get("port", DEFAULT_PORT),
+        # The private link is the credential, and it belongs to one person.
+        "dm_policy": "allowlist",
+        "allow_from": [WEARER],
+        "group_policy": "disabled",
+    }
+
+
+def _link(services: Services) -> str:
+    base = str(services.settings.get("public_url") or "").rstrip("/")
+    return f"{base or 'https://YOUR-ADDRESS'}/#k={_token(services)}"
+
+
+def _add_commands(plugin: Plugin) -> None:
+    @plugin.cli_command("eyeline", "Set up and connect Meta Ray-Ban Display glasses")
+    def overview(ctx: CliContext, args: object) -> str:
+        return "Use: hermes eyeline setup | hermes eyeline link"
+
+    @plugin.cli_command(
+        "eyeline setup",
+        "Create the private link for the glasses",
+        arguments=(
+            CliArgument("--url", "Public https:// address of your tunnel or proxy"),
+            CliArgument("--new-token", "Replace the link. The old one stops working", flag=True),
+        ),
+    )
+    def setup(ctx: CliContext, args: object) -> CliResult:
+        services = ctx.services
+        url = str(getattr(args, "url", None) or "").strip().rstrip("/")
+        if url:
+            parts = urlsplit(url)
+            if parts.scheme != "https" or not parts.netloc or parts.path or parts.query or parts.fragment:
+                return CliResult("The address must look like https://glasses.example.com", 2)
+            services.settings.set("public_url", url)
+        if getattr(args, "new_token", False) or not _configured(services):
+            services.secrets.set("EYELINE_TOKEN", random.token_urlsafe(32))
+        # Needed when GATEWAY_ALLOWED_USERS is set. Scheduled jobs deliver to the home channel.
+        services.secrets.set("EYELINE_ALLOWED_USERS", WEARER)
+        services.secrets.set("EYELINE_HOME_CHANNEL", WEARER)
+        port = services.settings.get("port", DEFAULT_PORT)
+        return CliResult(
+            f"Eyeline is set up.\n\n"
+            f"1. Restart the gateway: hermes gateway restart\n"
+            f"2. Point your HTTPS tunnel or proxy at http://127.0.0.1:{port}\n"
+            f"3. Add this private link to the glasses:\n\n   {_link(services)}\n\n"
+            f"Anyone with this link can use your agent as you. Keep it secret."
+        )
+
+    @plugin.cli_command("eyeline link", "Show the private link for the glasses")
+    def link(ctx: CliContext, args: object) -> CliResult:
+        if not _configured(ctx.services):
+            return CliResult("Not set up yet. Run: hermes eyeline setup", 1)
+        return CliResult(_link(ctx.services))
+
+
+def declare(plugin: Plugin) -> None:
+    # The connected transport of each profile, for hooks and tools that run elsewhere in the gateway.
+    live: dict[str, Transport] = {}
+
+    def create(services: Services, settings: PlatformSettings) -> Transport:
+        return Transport(services, settings, live)
+
+    plugin.platform(
+        Platform(
+            name=PLATFORM,
+            label="Eyeline",
+            available=lambda: True,
+            configured=_configured,
+            create=create,
+            seed=_seed,
+            cards=True,
+            access_policy=True,
+            allowed_users_env="EYELINE_ALLOWED_USERS",
+            home_channel_env="EYELINE_HOME_CHANNEL",
+            env_enable_credentials=("EYELINE_TOKEN",),
+            traits=PlatformTraits(
+                max_message_length=100_000,
+                supports_message_editing=False,
+                display_tier="minimal",
+                platform_hint=HINT,
+                emoji="👓",
+                listen_port=("port", DEFAULT_PORT),
+            ),
+        )
+    )
+
+    def mine(ctx: HookContext) -> Transport | None:
+        """The transport when this event belongs to a glasses conversation."""
+        transport = live.get(ctx.services.profile)
+        if transport is None:
+            return None
+        try:
+            origin = ctx.session.origin
+        except RuntimeError:
+            return None
+        return transport if origin is not None and origin.platform == PLATFORM else None
+
+    @plugin.on(stream.delta)
+    def on_delta(ctx: HookContext, event: StreamDelta) -> None:
+        transport = live.get(ctx.services.profile)
+        if transport is not None and event.surface == PLATFORM and event.kind == "text":
+            transport.post(transport.conversation.on_delta, event.turn_id or "", event.delta)
+
+    @plugin.on(tool.started)
+    def on_tool_started(ctx: HookContext, event: ToolStarted) -> None:
+        if transport := mine(ctx):
+            command = event.args.get("command") if hasattr(event.args, "get") else ""
+            transport.post(
+                transport.conversation.on_tool_started, event.turn_id or "", event.tool_name, str(command or "")
+            )
+
+    @plugin.on(tool.finished)
+    def on_tool_finished(ctx: HookContext, event: ToolFinished) -> None:
+        if transport := mine(ctx):
+            transport.post(transport.conversation.on_tool_finished, event.turn_id or "")
+
+    @plugin.on(input.requested)
+    def on_question(ctx: HookContext, event: HumanWaitStarted) -> None:
+        transport = live.get(ctx.services.profile)
+        if transport is not None and event.platform == PLATFORM and event.kind == "clarify":
+            transport.post(transport.expect_question)
+
+    add_tools(plugin, live)
+    _add_commands(plugin)
+    plugin.skill("glasses", "skills/eyeline/SKILL.md", "Answer someone who is wearing Meta Ray-Ban Display glasses")

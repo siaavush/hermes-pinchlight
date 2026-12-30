@@ -1,0 +1,90 @@
+"""Stand-ins for Hermes and the glasses app."""
+
+import asyncio
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+from eyeline.conversation import Conversation
+from eyeline.hub import Hub
+from eyeline.speech import Speech
+
+PNG = "data:image/png;base64,iVBORw0KGgo="
+
+
+class FakeSocket:
+    def __init__(self):
+        self.sent = []
+        self.closed = None
+
+    def send(self, data):
+        self.sent.append(json.loads(data))
+
+    def close(self, code, reason):
+        self.closed = code
+
+    def of(self, kind):
+        return [message for message in self.sent if message["type"] == kind]
+
+
+class FakeBackend:
+    """Hermes's speech service: each spoken clip is a file holding its text."""
+
+    def __init__(self, folder: Path, heard="hello"):
+        self.folder, self.heard, self.spoken = folder, heard, []
+
+    def transcribe(self, path):
+        self.recording = Path(path)
+        assert self.recording.is_file()
+        return SimpleNamespace(text=self.heard)
+
+    def synthesize(self, text):
+        self.spoken.append(text)
+        path = self.folder / f"clip{len(self.spoken)}.mp3"
+        path.write_text(text)
+        return SimpleNamespace(paths=[str(path)])
+
+
+class FakeGateway:
+    def __init__(self):
+        self.asked, self.commands, self.conversation = [], [], None
+        self.confirm_stop = True
+
+    async def store(self, photos):
+        return [data for _, data in photos]
+
+    async def ask(self, session, message_id, text, photos):
+        self.asked.append(SimpleNamespace(session=session, id=message_id, text=text, photos=photos))
+
+    async def command(self, session, text):
+        self.commands.append(text)
+        if text == "/stop" and self.confirm_stop:
+            await self.conversation.on_finished(self.asked[-1].id, "cancelled")
+
+
+class Rig:
+    def __init__(self, folder: Path, **options):
+        self.now = 1000.0
+        self.hub, self.socket = Hub(), FakeSocket()
+        self.backend = FakeBackend(folder)
+        self.speech = Speech(self.backend, folder / "recordings")
+        self.gateway = FakeGateway()
+        options = {"cue_seconds": 0, **options}
+        self.talk = Conversation(self.hub, self.speech, self.gateway, folder, clock=lambda: self.now, **options)
+        self.gateway.conversation = self.talk
+        self.hub.attach(self.socket, self.talk.hello(history=True))
+
+    async def answer(self, text, turn="t1", outcome="success"):
+        self.talk.on_delta(turn, text)
+        self.talk.on_final(text)
+        await self.talk.on_finished(self.gateway.asked[-1].id, outcome)
+
+    def said(self):
+        clips = [m for m in self.socket.sent if m["type"] in ("speak", "final") and m.get("sentence")]
+        return [clip["sentence"] for clip in clips]
+
+
+async def until(check, seconds=3.0):
+    async with asyncio.timeout(seconds):
+        while not check():
+            await asyncio.sleep(0.01)

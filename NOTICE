@@ -1,0 +1,17 @@
+Eyeline
+Copyright 2026 The Eyeline authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This project includes software from UI Toolkit for Meta Ray-Ban Display
+(https://github.com/meta/meta-ray-ban-display-ui-toolkit-web):
+  scripts/validate-app-structure.mjs, and the parts of @wearables-ui-toolkit/mrbd,
+  @wearables-ui-toolkit/foundation and @wearables-ui-toolkit/androidx-shapes built into static/
+  Copyright (c) Meta Platforms, Inc. and affiliates. Apache License, Version 2.0.
+
+static/ also contains React, React DOM and Scheduler
+  Copyright (c) Meta Platforms, Inc. and affiliates. MIT License, see THIRD_PARTY_LICENSES.md.
+
+Eyeline is an independent project. It is not affiliated with, endorsed by or
+sponsored by Nous Research, Meta Platforms, Inc. or EssilorLuxottica.
+Product names are trademarks of their owners.

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Eyeline",
+  "description": "Talk to your own Hermes agent. Unofficial.",
+  "appearance": {
+    "theme_color": "#4DA3FF",
+    "icon": {
+      "src": "eyeline.svg"
+    }
+  }
+}

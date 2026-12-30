@@ -1,0 +1,376 @@
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  background: var(--uit-color-background-window);
+}
+
+body {
+  overflow: hidden;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.action-page-shell {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  block-size: 100%;
+  min-block-size: 0;
+  min-inline-size: 0;
+}
+
+.action-dock {
+  min-inline-size: 0;
+  padding-block-end: var(--uit-spacing-xsmall);
+}
+
+.content-inset {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--uit-spacing-large) + var(--uit-spacing-xsmall));
+  min-inline-size: 0;
+  padding: var(--uit-spacing-large);
+}
+
+.message {
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.spoken {
+  scroll-margin-block: calc(3 * var(--uit-spacing-large));
+}
+
+.status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--uit-spacing-small);
+  min-inline-size: 0;
+}
+
+.input-dock {
+  min-inline-size: 0;
+  padding-inline: var(--uit-spacing-large);
+}
+
+.capture-preview {
+  display: block;
+  inline-size: 100%;
+  max-block-size: 45vh;
+  object-fit: cover;
+  border-radius: var(--uit-corner-radius-large);
+}
+
+.answer-image {
+  display: block;
+  inline-size: auto;
+  max-inline-size: 100%;
+  max-block-size: 60vh;
+  margin-inline: auto;
+  border-radius: var(--uit-corner-radius-large);
+}
+
+.action-page-shell[data-compact='true'] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.goo-region {
+  display: grid;
+  place-items: center;
+  min-block-size: 0;
+  padding-block-start: var(--uit-spacing-large);
+}
+
+.content-inset[data-compact='false'] {
+  align-items: center;
+  text-align: center;
+}
+
+.goo-slot {
+  --goo-level: 0;
+  inline-size: min(55vmin, 100%);
+  aspect-ratio: 1;
+  transition: inline-size 420ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.goo-slot[data-compact='true'] {
+  inline-size: 22vmin;
+}
+
+.goo-content {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.goo {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+}
+
+.goo-body,
+.goo-face,
+.goo-eyes,
+.goo-gaze,
+.goo-pupils,
+.goo-ear,
+.goo-cloud,
+.goo-puff,
+.goo-mustache {
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+}
+
+.goo-body {
+  transform-origin: 50% 100%;
+}
+
+.goo-face,
+.goo-pupils {
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Follows head turns; the pupils fit about 17% across and 45% down within the eyes. */
+.goo-gaze {
+  transform: translate(calc(var(--goo-gaze-x, 0) * 17%), calc(var(--goo-gaze-y, 0) * 45%));
+  transition: transform 180ms ease-out;
+}
+
+.goo-slot[data-mode='thinking'] .goo-gaze {
+  transform: none;
+}
+
+/* Turned sideways the pupils already sit to one side; keep them inside the eyes. */
+.goo-slot[data-mode='listening'] .goo-gaze {
+  transform: translate(calc(var(--goo-gaze-x, 0) * 6%), calc(var(--goo-gaze-y, 0) * 45%));
+}
+
+.goo-eyes {
+  animation: goo-blink 5s infinite;
+}
+
+.goo-ear,
+.goo-cloud {
+  opacity: 0;
+  transform: scale(0);
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms ease-in;
+}
+
+.goo-ear {
+  transform-origin: 0% 50%;
+}
+
+.goo-cloud {
+  transform-origin: 0% 100%;
+}
+
+.goo-puff,
+.goo-dots circle {
+  fill: #e6e6e6;
+}
+
+.goo-dots circle {
+  fill: #3a3a3a;
+}
+
+.goo-slot[data-mode='idle'] .goo-body {
+  animation: goo-breathe 3.2s ease-in-out infinite;
+}
+
+/* Listening: turn to one side and lend an ear that twitches with the voice. */
+.goo-slot[data-mode='listening'] .goo-body {
+  transform: scale(calc(1 + var(--goo-level) * 0.06), calc(1 - var(--goo-level) * 0.05));
+  transition: transform 80ms linear;
+}
+
+.goo-slot[data-mode='listening'] .goo-face {
+  transform: translateX(-22%) scaleX(0.82);
+}
+
+.goo-slot[data-mode='listening'] .goo-pupils {
+  transform: translateX(-10%);
+}
+
+.goo-slot[data-mode='listening'] .goo-ear {
+  opacity: 1;
+  transform: scale(1) rotate(calc(var(--goo-level) * -14deg));
+  transition:
+    opacity 160ms ease-out,
+    transform 420ms cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+
+/* Thinking: glance around while a thought cloud floats above the head. */
+.goo-slot[data-mode='thinking'] .goo-body {
+  animation: goo-breathe 2.4s ease-in-out infinite;
+}
+
+.goo-slot[data-mode='thinking'] .goo-pupils {
+  transition: none;
+  animation: goo-look 3.2s ease-in-out infinite;
+}
+
+.goo-slot[data-mode='thinking'] .goo-cloud {
+  opacity: 1;
+  transform: scale(1);
+  transition:
+    opacity 200ms ease-out,
+    transform 460ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: goo-float 2.4s ease-in-out infinite;
+}
+
+.goo-slot[data-mode='thinking'] .goo-puff {
+  animation: goo-puff 1.2s ease-out both;
+}
+
+.goo-slot[data-mode='thinking'] .goo-puff-2 {
+  animation-delay: 150ms;
+}
+
+.goo-slot[data-mode='thinking'] .goo-puff-3 {
+  animation-delay: 300ms;
+}
+
+.goo-slot[data-mode='thinking'] .goo-dots circle {
+  animation: goo-dot 1.2s ease-in-out infinite;
+}
+
+.goo-slot[data-mode='thinking'] .goo-dots circle:nth-child(2) {
+  animation-delay: 200ms;
+}
+
+.goo-slot[data-mode='thinking'] .goo-dots circle:nth-child(3) {
+  animation-delay: 400ms;
+}
+
+.goo-slot[data-mode='speaking'] .goo-body {
+  animation: goo-bounce 0.5s cubic-bezier(0.3, 0, 0.6, 1) infinite alternate;
+}
+
+.goo-slot[data-mode='speaking'] .goo-mustache {
+  animation: goo-twitch 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes goo-twitch {
+  from {
+    transform: scale(1, 1);
+  }
+  to {
+    transform: scale(1.06, 0.88) translateY(8%);
+  }
+}
+
+@keyframes goo-breathe {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  50% {
+    transform: scale(1.03, 0.97);
+  }
+}
+
+@keyframes goo-look {
+  0%,
+  12%,
+  100% {
+    transform: translate(0, 0);
+  }
+  20%,
+  32% {
+    transform: translate(-13%, -45%);
+  }
+  42%,
+  54% {
+    transform: translate(13%, -50%);
+  }
+  64%,
+  76% {
+    transform: translate(16%, 20%);
+  }
+  86%,
+  92% {
+    transform: translate(-14%, 15%);
+  }
+}
+
+@keyframes goo-float {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  50% {
+    translate: 0 -4%;
+  }
+}
+
+@keyframes goo-puff {
+  from {
+    opacity: 0;
+    transform: scale(0);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes goo-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes goo-bounce {
+  from {
+    transform: translateY(0) scale(1.08, 0.92);
+  }
+  to {
+    transform: translateY(-10%) scale(0.95, 1.05);
+  }
+}
+
+@keyframes goo-blink {
+  0%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  97% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .goo-slot,
+  .goo-body,
+  .goo-face,
+  .goo-eyes,
+  .goo-gaze,
+  .goo-pupils,
+  .goo-ear,
+  .goo-cloud,
+  .goo-puff,
+  .goo-mustache,
+  .goo-dots circle {
+    animation: none !important;
+    transition: none !important;
+  }
+}

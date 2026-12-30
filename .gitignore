@@ -1,0 +1,9 @@
+node_modules/
+data/
+.env
+*.env
+.wearables-test/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
