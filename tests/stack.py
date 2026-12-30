@@ -6,6 +6,7 @@ Uses a throwaway HERMES_HOME, so your own Hermes is never touched. Needs a prepa
 """
 
 import argparse
+import asyncio
 import json
 import math
 import os
@@ -20,6 +21,8 @@ import time
 import urllib.request
 import wave
 from pathlib import Path
+
+import aiohttp
 
 ROOT = Path(__file__).resolve().parent.parent
 HERMES = Path(os.environ.get("HERMES_SRC", "~/hermes-agent")).expanduser()
@@ -207,10 +210,24 @@ class Stack:
                 break
             try:
                 urllib.request.urlopen(f"{self.url}/healthz", timeout=1).close()
+                asyncio.run(self.warm_up())
                 return
             except OSError:
                 time.sleep(0.2)
         raise RuntimeError(f"The gateway did not start:\n{self.log.read_text()[-3000:]}")
+
+    async def warm_up(self) -> None:
+        """Hermes's first answer after a start is slow, so ask something before any test measures time."""
+        headers = {"Authorization": f"Bearer {self.token}"}
+        async with aiohttp.ClientSession(headers=headers) as web, web.ws_connect(f"{self.url}/ws") as live:
+            async with asyncio.timeout(60):
+                await live.send_json({"type": "ask", "text": "hello"})
+                while (message := await live.receive_json())["type"] != "final":
+                    if message["type"] == "error":
+                        raise RuntimeError(message["message"])
+                await live.send_json({"type": "reset"})
+                while (await live.receive_json())["type"] != "reset":
+                    pass
 
     def stop(self) -> None:
         if self.process is not None and self.process.poll() is None:
@@ -234,6 +251,7 @@ def main() -> None:
         try:
             stack.start()
             info = {"url": stack.url, "token": stack.token, "home": str(stack.home), "picture": stack.picture}
+            info["session"] = str(next(stack.home.rglob("session.json")))
             if args.info:
                 args.info.write_text(json.dumps(info))
             print(f"Ready: {stack.url}/#k={stack.token}", flush=True)

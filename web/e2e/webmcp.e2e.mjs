@@ -1,9 +1,9 @@
 // "Hey Meta, ask Hermes …": Meta AI calls our WebMCP tool. A fake document.modelContext stands in
 // for the host and drives the tool the way it does (JSON string in, string out, 10 s limit).
-// Run against the mock stack. Never talks to a real Hermes.
-import {newConversation, openApp} from './fake-mic.mjs';
+// Run against tests/stack.py. Never talks to your own Hermes.
+import {newConversation, openApp, stack} from './fake-mic.mjs';
 
-const url = process.env.APP_URL ?? 'http://127.0.0.1:4180';
+const {url} = stack;
 const {browser, context, page} = await openApp();
 await newConversation(context, url);
 const sent = [];

@@ -1,12 +1,10 @@
-// Idle reset: after IDLE_RESET_MINUTES without messages the next question starts a new Hermes session.
-// Run against a mock stack started with IDLE_RESET_MINUTES=0.1 (6 s). Never talks to a real Hermes.
+// Idle reset: after idle_reset_minutes without messages the next question starts a new Hermes session.
+// Run against tests/stack.py --idle-minutes 0.1 (6 s). Never talks to your own Hermes.
 import {readFileSync} from 'node:fs';
-import {join} from 'node:path';
-import {openApp} from './fake-mic.mjs';
+import {openApp, stack} from './fake-mic.mjs';
 
-const url = process.env.APP_URL ?? 'http://127.0.0.1:4181';
-const dataDir = process.env.DATA_DIR ?? '/tmp/hg-data-idle';
-const sessionKey = () => JSON.parse(readFileSync(join(dataDir, 'session.json'), 'utf8')).sessionKey;
+const {url} = stack;
+const sessionKey = () => JSON.parse(readFileSync(stack.session, 'utf8')).sessionKey;
 
 let {browser, context, page} = await openApp();
 let transcript = '';

@@ -1,5 +1,5 @@
-// Shared Chromium setup for the e2e checks. Never talks to a real Hermes.
-import {mkdirSync, writeFileSync} from 'node:fs';
+// Shared Chromium setup for the e2e checks. Never talks to your own Hermes.
+import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
 
@@ -28,17 +28,24 @@ mkdirSync('.wearables-test', {recursive: true});
 const wav = resolve('.wearables-test/speech.wav');
 speechWav(wav);
 
-/** Opens Chromium with a fake camera and a microphone that loops 1 s of tone and 2.5 s of silence. */
+/** The address, token and folders `tests/stack.py --info` wrote. */
+export const stack = JSON.parse(readFileSync(process.env.STACK_INFO ?? '/tmp/eyeline-stack.json', 'utf8'));
+
+/** Signs in with the private link and opens Chromium with a fake camera and a microphone that loops 1 s of tone and 2.5 s of silence. */
 export async function openApp() {
   const browser = await chromium.launch({
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`],
   });
   const context = await browser.newContext({viewport: {width: 600, height: 600}, permissions: ['camera', 'microphone']});
   const page = await context.newPage();
+  await page.goto(`${stack.url}/#k=${stack.token}`);
+  await page.getByText('Pinch to talk').or(page.locator('.message')).first().waitFor({timeout: 10_000});
+  if (page.url().includes(stack.token)) throw new Error('The token stayed in the address');
+  await page.goto('about:blank');
   return {browser, context, page};
 }
 
-/** The relay keeps this session's turns for a reopened app, so a suite on a shared relay starts a new conversation. */
+/** The plugin keeps this session's turns for a reopened app, so a suite starts a new conversation. */
 export async function newConversation(context, url) {
   const page = await context.newPage();
   await page.goto(new URL('/icon.png', url).href);

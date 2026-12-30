@@ -1,8 +1,8 @@
-// Run against scripts/mock-stack.sh. Play the local mic fixture in place of mock TTS bytes.
+// Run against tests/stack.py. Plays the local mic fixture in place of the stack's speech.
 import assert from 'node:assert/strict';
-import {newConversation, openApp} from './fake-mic.mjs';
+import {newConversation, openApp, stack} from './fake-mic.mjs';
 
-const url = process.env.APP_URL ?? 'http://localhost:4180';
+const {url} = stack;
 let {browser, context, page} = await openApp();
 await newConversation(context, url);
 const sent = [];
@@ -168,6 +168,8 @@ try {
 
   await ask('check lights twice');
   assert.match((await playing(20)).text, /^Let me check/);
+  // The final text drops the note before the tool; until it arrives, offsets still count that note.
+  await region.getByText('سلام؟ سلام؟', {exact: true}).waitFor();
   assert.equal((await playing(21)).start, 0);
   assert.equal((await playing(22)).start, 'سلام؟ '.length);
   await page.evaluate(() => {

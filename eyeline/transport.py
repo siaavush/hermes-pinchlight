@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import time
 from collections.abc import Callable
 from concurrent.futures import CancelledError as FutureCancelledError
 from contextvars import ContextVar
@@ -276,11 +277,12 @@ class Transport:
 
     async def _tick(self) -> None:
         """Clear the screen after a quiet period, and remove old images."""
-        quiet = 0.0
+        idle = self.conversation.idle_seconds
+        pause = min(IDLE_CHECK_SECONDS, max(1.0, idle / 5)) if idle else IDLE_CHECK_SECONDS
+        purged = time.monotonic()
         while True:
-            await asyncio.sleep(IDLE_CHECK_SECONDS)
+            await asyncio.sleep(pause)
             await self.conversation.expire_if_idle()
-            quiet += IDLE_CHECK_SECONDS
-            if quiet >= PURGE_SECONDS:
-                quiet = 0.0
+            if time.monotonic() - purged >= PURGE_SECONDS:
+                purged = time.monotonic()
                 await asyncio.to_thread(self.images.purge)

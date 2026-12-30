@@ -1,0 +1,143 @@
+"""The channel and tools without a gateway: consent, proactive messages and delivery reports."""
+
+import asyncio
+import contextlib
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("hermes_sdk")
+
+from hermes_sdk import ToolError
+from hermes_sdk.platform import ApprovalCard, Media, Outbound, PlatformSettings
+
+from eyeline.tools import add_tools
+from eyeline.transport import Transport
+from helpers import PNG, FakeBackend, FakeSocket, until
+
+
+class Tools:
+    def __init__(self, live):
+        self.found = {}
+        add_tools(self, live)
+
+    def tool(self, **_):
+        return lambda function: self.found.setdefault(function.__name__, function)
+
+
+@pytest.fixture
+async def rig(tmp_path):
+    media = FakeBackend(tmp_path)
+    media.save_inbound = lambda data, **_: SimpleNamespace(path="/saved.png", media_type="image/png")
+    services = SimpleNamespace(
+        profile="default",
+        data_dir=tmp_path,
+        media=media,
+        settings=SimpleNamespace(get=lambda key, default=None: {"port": 0}.get(key, default)),
+        secrets=SimpleNamespace(get=lambda key: "t" * 40),
+    )
+    live, inbound = {}, []
+
+    async def dispatch(event):
+        inbound.append(event)
+
+    transport = Transport(services, PlatformSettings(extra={"port": 0}), live)
+    assert await transport.connect(dispatch, report_failure=lambda *_: None, is_reconnect=False)
+    socket = FakeSocket()
+
+    def open_app():
+        transport.hub.attach(socket, {"type": "hello"})
+
+    def tool(name, origin, **args):
+        """Run a tool on another thread, as Hermes does."""
+        ctx = SimpleNamespace(services=services, interrupted=False, session=SimpleNamespace(origin=origin))
+        return asyncio.create_task(asyncio.to_thread(tools[name], ctx, **args))
+
+    async def answer(kind, result):
+        await until(lambda: [m for m in socket.of("request") if m["kind"] == kind])
+        request = [m for m in socket.of("request") if m["kind"] == kind][-1]
+        transport.hub.resolve({"id": request["id"], "ok": True, "result": result})
+        return request
+
+    tools = Tools(live).found
+    yield SimpleNamespace(
+        transport=transport, socket=socket, inbound=inbound, open_app=open_app, tool=tool, answer=answer, live=live
+    )
+    with contextlib.suppress(Exception):
+        await transport.disconnect()
+    assert not live
+
+
+def message(text="", payload=None, thread=None, **extra):
+    return Outbound(chat_id="wearer", text=text, payload=payload, thread_id=thread, **extra)
+
+
+def origin(platform, thread=None):
+    return SimpleNamespace(platform=platform, thread_id=thread)
+
+
+async def test_camera_asks_first_outside_the_wearers_turn(rig):
+    rig.open_app()
+    for source in (None, origin("telegram", "x"), origin("eyeline", "an-older-conversation")):
+        rig.socket.sent.clear()
+        taking = rig.tool("eyeline_capture_photo", source)
+        asked = await rig.answer("confirm", {"confirmed": False})
+        assert "take a photo" in asked["args"]["question"]
+        assert isinstance(await taking, ToolError)
+        assert not [m for m in rig.socket.of("request") if m["kind"] == "photo"]
+
+
+async def test_camera_after_consent_and_in_the_wearers_turn(rig):
+    rig.open_app()
+    taking = rig.tool("eyeline_capture_photo", origin("telegram", "x"))
+    await rig.answer("confirm", {"confirmed": True})
+    await rig.answer("photo", {"dataUrl": PNG})
+    assert (await taking)["image"] == "/saved.png"
+
+    rig.socket.sent.clear()
+    await rig.transport.conversation.ask("look")
+    taking = rig.tool("eyeline_capture_photo", origin("eyeline", rig.inbound[0].thread_id))
+    await rig.answer("photo", {"dataUrl": PNG})
+    assert (await taking)["image"] == "/saved.png"
+    assert not [m for m in rig.socket.of("request") if m["kind"] == "confirm"]
+
+
+async def test_tools_fail_clearly_without_the_app(rig):
+    result = await rig.tool("eyeline_show_card", None, title="Hi", body="There")
+    assert isinstance(result, ToolError) and "not open" in str(result)
+
+
+async def test_proactive_message_reports_the_truth(rig):
+    failed = await rig.transport.send(message("Your bus is late"))
+    assert not failed.success and failed.never_sent
+    rig.open_app()
+    sending = asyncio.create_task(rig.transport.send(message("Your bus is late")))
+    request = await rig.answer("card", True)
+    assert request["args"]["body"] == "Your bus is late"
+    assert (await sending).success
+
+
+async def test_scheduled_message_during_a_turn_is_not_taken_for_the_answer(rig):
+    rig.open_app()
+    await rig.transport.conversation.ask("hi")
+    session = rig.inbound[0].thread_id
+    sending = asyncio.create_task(
+        rig.transport.send(message("Reminder", thread=session, metadata={"job_id": "1", "notify": True}))
+    )
+    await rig.answer("card", True)
+    assert (await sending).success
+    await rig.transport.send(message("Hello.", thread=session, metadata={"notify": True}))
+    await rig.transport.processing_finished("wearer", rig.inbound[0].message_id, "success")
+    assert rig.socket.of("final")[0]["text"] == "Hello."
+
+
+async def test_approval_when_nobody_is_there_is_not_reported_as_sent(rig):
+    card = ApprovalCard("s", "r", (("Allow Once", "once", ""), ("Deny", "deny", "")))
+    receipt = await rig.transport.send(message("Allow?", card))
+    assert not receipt.success and receipt.never_sent
+
+
+async def test_files_the_glasses_cannot_show(rig, tmp_path):
+    rig.open_app()
+    receipt = await rig.transport.send(message("", Media(kind="document", source=str(tmp_path / "a.pdf"))))
+    assert not receipt.success and receipt.permanent

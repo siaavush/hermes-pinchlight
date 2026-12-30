@@ -136,7 +136,7 @@ class Conversation:
         self._speech = speech
         self._gateway = gateway
         self._state_path = data_dir / "session.json"
-        self._idle_seconds = idle_seconds
+        self.idle_seconds = idle_seconds
         self._cue_seconds = cue_seconds
         self._clock = clock
         self._run: _Run | None = None
@@ -186,10 +186,10 @@ class Conversation:
     def idle(self) -> bool:
         """Whether the conversation has been quiet long enough to start fresh."""
         return (
-            self._idle_seconds > 0
+            self.idle_seconds > 0
             and self._last_activity > 0
             and self._run is None
-            and self._clock() - self._last_activity >= self._idle_seconds
+            and self._clock() - self._last_activity >= self.idle_seconds
         )
 
     def is_active(self, session: str | None) -> bool:
