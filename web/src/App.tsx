@@ -108,9 +108,21 @@ function Status({state, follow, scroller}: {state: AssistantState; follow: RefOb
       {state.card ? (
         <>
           <TextView as="p" dir={direction(state.card.title)} textStyle={TextStyle.BODY2_EMPHASIZED}>{state.card.title}</TextView>
-          <TextView as="p" dir={direction(state.card.body)} textStyle={TextStyle.BODY2}>{state.card.body}</TextView>
+          <CardBody text={state.card.body} />
         </>
       ) : null}
+    </>
+  );
+}
+
+/** A card's text, then its images. */
+function CardBody({text}: {text: string}) {
+  const plain = text.replace(MEDIA_TAG, '').trim();
+  const images = [...text.matchAll(MEDIA_TAG)].map(match => match[1]).filter(src => src.startsWith('/media/'));
+  return (
+    <>
+      {plain ? <TextView as="p" dir={direction(plain)} textStyle={TextStyle.BODY2}>{plain}</TextView> : null}
+      {images.map(src => <img key={src} className="answer-image" src={src} alt="Image from Hermes" />)}
     </>
   );
 }

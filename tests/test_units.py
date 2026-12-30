@@ -9,7 +9,7 @@ from eyeline.hub import REPLAY_SECONDS, GlassesError, Hub
 from eyeline.labels import cue_text, tool_label
 from eyeline.media import ImageStore, decode_data_url
 from eyeline.speech import MAX_SPOKEN_CHARS, SentenceChunker, Speech, clean_transcript, speakable
-from eyeline.transport import describe_approval
+from eyeline.transport import describe_approval, describe_message
 from helpers import PNG, FakeBackend, FakeSocket, until
 
 
@@ -69,6 +69,15 @@ def test_describe_approval():
     text = "⚠️ Hermes wants to run a command\n\n```\nrm -rf /tmp/x\n```\nWhy it was flagged: delete in root path\nMore."
     assert describe_approval(text) == ("delete in root path", "rm -rf /tmp/x")
     assert describe_approval("Allow this?") == ("Allow this?", "")
+
+
+def test_scheduled_jobs_show_their_name_not_the_chat_wrapper():
+    wrapped = (
+        "Cronjob Response: leave\n(job_id: 83894b45bd37)\n-------------\n\nTime to leave.\n\nTake keys.\n\n"
+        'To stop or manage this job, send me a new message (e.g. "stop reminder leave").'
+    )
+    assert describe_message(wrapped) == ("leave", "Time to leave.\n\nTake keys.")
+    assert describe_message("Your bus is late") == ("Hermes", "Your bus is late")
 
 
 async def test_hub_replays_only_missed_messages_and_never_requests():

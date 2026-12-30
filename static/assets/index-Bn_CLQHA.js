@@ -25057,13 +25057,23 @@ function Status({ state, follow, scroller }) {
 			dir: direction(state.card.title),
 			textStyle: e$21.BODY2_EMPHASIZED,
 			children: state.card.title
-		}), /* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
-			as: "p",
-			dir: direction(state.card.body),
-			textStyle: e$21.BODY2,
-			children: state.card.body
-		})] }) : null
+		}), /* @__PURE__ */ import_jsx_runtime.jsx(CardBody, { text: state.card.body })] }) : null
 	] });
+}
+/** A card's text, then its images. */
+function CardBody({ text }) {
+	const plain = text.replace(MEDIA_TAG, "").trim();
+	const images = [...text.matchAll(MEDIA_TAG)].map((match) => match[1]).filter((src) => src.startsWith("/media/"));
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [plain ? /* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
+		as: "p",
+		dir: direction(plain),
+		textStyle: e$21.BODY2,
+		children: plain
+	}) : null, images.map((src) => /* @__PURE__ */ import_jsx_runtime.jsx("img", {
+		className: "answer-image",
+		src,
+		alt: "Image from Hermes"
+	}, src))] });
 }
 /** Brings `target` into view by scrolling only `box`, so the goo and the page above it stay put. */
 function reveal(box, target) {

@@ -390,6 +390,15 @@ try {
       await page.screenshot({path: '.wearables-test/e2e-media.png'});
     });
 
+    await step('a card can show an image too', async () => {
+      const src = await page.getByAltText('Image from Hermes').getAttribute('src');
+      await page.evaluate(path => window.__push({type: 'request', id: 'x', kind: 'card', args: {title: 'Doorbell', body: `Someone is here\nMEDIA:${path}`}}), src);
+      await page.getByText('Doorbell').waitFor({timeout: 5000});
+      await waitFor(async () => (await page.getByAltText('Image from Hermes').count()) === 2, 5000, 'the image on the card');
+      if (await page.getByText('MEDIA:').count()) throw new Error('A MEDIA path is shown on the card');
+      await page.screenshot({path: '.wearables-test/e2e-card.png'});
+    });
+
     await step('background noise is not sent to Hermes', async () => {
       await pinch('[background noise]');
       await page.getByText("Didn't catch that").waitFor({timeout: 10_000});

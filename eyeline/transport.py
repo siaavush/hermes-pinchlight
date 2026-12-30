@@ -48,6 +48,9 @@ PURGE_SECONDS = 3600.0
 _FENCE = re.compile(r"```[a-z]*\n(.*?)\n?```", re.S)
 _REASON = re.compile(r"^Why it was flagged:\s*(.+)$", re.M)
 
+# What Hermes wraps around the result of a scheduled job.
+_JOB = re.compile(r"Cronjob Response: (.+)\n\(job_id: .*\)\n-+\n\n(.*?)(?:\n\nTo stop or manage this job, .*)?", re.S)
+
 # Set while Hermes handles a command Eyeline sent, so its confirmation is not shown as an answer.
 _in_command: ContextVar[bool] = ContextVar("eyeline_in_command", default=False)
 
@@ -60,6 +63,12 @@ def describe_approval(text: str) -> tuple[str, str]:
         return reason.group(1).strip(), command
     first = next((line.strip() for line in _FENCE.sub("", text).splitlines() if line.strip()), "")
     return first or "Hermes wants to run an action.", command
+
+
+def describe_message(text: str) -> tuple[str, str]:
+    """A card's title and body. Scheduled jobs show their name instead of the wrapper made for chats."""
+    job = _JOB.fullmatch(text.strip())
+    return (job.group(1), job.group(2)) if job else ("Hermes", text)
 
 
 def number(value: object, default: float, low: float, high: float) -> float:
@@ -170,7 +179,7 @@ class Transport:
             return done
         if message.interim:
             return done
-        return await self._show("Hermes", message.text, done)
+        return await self._show(*describe_message(message.text), done)
 
     async def _send_media(self, message: Outbound, media: Media, ours: bool, done: Receipt) -> Receipt:
         if media.kind == "voice" and ours:
@@ -190,7 +199,8 @@ class Transport:
         if ours:
             self.conversation.on_image(image_id)
             return done
-        return await self._show("Hermes", f"{message.text}\nMEDIA:/media/{image_id}".strip(), done)
+        title, body = describe_message(message.text)
+        return await self._show(title, f"{body}\nMEDIA:/media/{image_id}".strip(), done)
 
     async def _show(self, title: str, body: str, done: Receipt) -> Receipt:
         """Show a message that is not an answer, and report success only when the app confirms it."""

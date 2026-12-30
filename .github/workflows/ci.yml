@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  HERMES_SRC: ${{ github.workspace }}/hermes
+  HERMES_COMMIT: 4f19896848cf7d09d934ec99c12f1c2e6c7de6ec # v1.1.1
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm run validate:ui
+      - name: static/ matches the source
+        run: test -z "$(git status --porcelain ../static)" || { git status ../static; exit 1; }
+
+  plugin:
+    # Playwright supports only listed Ubuntu releases; ubuntu-latest can move ahead of it.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: eyeline
+      - uses: actions/checkout@v7
+        with:
+          repository: NousResearch/hermes-agent
+          ref: ${{ env.HERMES_COMMIT }}
+          path: hermes
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: eyeline/web/package-lock.json
+      - name: Prepare Hermes
+        run: |
+          pipx install uv
+          cd hermes && uv sync --frozen && uv pip install pytest pytest-asyncio
+      - name: Lint
+        working-directory: eyeline
+        run: uvx ruff check . && uvx ruff format --check .
+      - name: Validate for the plugin catalog
+        env:
+          HERMES_HOME: ${{ runner.temp }}/home
+        run: |
+          mkdir -p "$HERMES_HOME"
+          hermes/.venv/bin/hermes plugins manifest eyeline --check
+          hermes/.venv/bin/hermes plugins validate eyeline --install-deps --require-sdk
+      - name: Fast tests
+        working-directory: eyeline
+        run: PYTHONPATH="$HERMES_SRC" "$HERMES_SRC/.venv/bin/python" -m pytest -q tests --ignore tests/test_gateway.py
+      - name: Gateway tests
+        working-directory: eyeline
+        run: scripts/test-gateway.sh
+      - name: Browser tests
+        working-directory: eyeline
+        run: |
+          (cd web && npm ci && npx playwright install --with-deps --only-shell chromium)
+          # Two runs, so a small CI machine is not overloaded.
+          scripts/test-browser.sh assistant:connection assistant:talking
+          scripts/test-browser.sh assistant:timing reading webmcp idle
