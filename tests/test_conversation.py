@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from eyeline import conversation
-from helpers import PNG, Rig, until
+from helpers import PNG, NewerBackend, Rig, read, until
 
 
 @pytest.fixture
@@ -43,6 +43,15 @@ async def test_later_sentences_are_spoken_together(rig):
     alone, together = rig.socket.of("speak")
     assert (alone["start"], "parts" in alone) == (0, False)
     assert (together["start"], together["parts"]) == (5, [0, 5, 12])
+
+
+async def test_each_clip_knows_what_was_said_before(tmp_path):
+    rig = Rig(tmp_path, NewerBackend(tmp_path))
+    await rig.talk.ask("hi")
+    await rig.answer("One. Two. Three.")
+    for clip in rig.socket.of("speak"):
+        await read(await rig.speech.audio(clip["audio"]))
+    assert rig.backend.spoken == ["One.", "Two. Three."] and rig.backend.hints == [None, "One."]
 
 
 async def test_a_waiting_sentence_is_spoken_when_the_answer_pauses(rig, monkeypatch):

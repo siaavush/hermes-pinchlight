@@ -14,7 +14,6 @@ concurrency:
 
 env:
   HERMES_SRC: ${{ github.workspace }}/hermes
-  HERMES_COMMIT: 4f19896848cf7d09d934ec99c12f1c2e6c7de6ec # v1.1.1
 
 jobs:
   web:
@@ -41,6 +40,18 @@ jobs:
     # Playwright supports only listed Ubuntu releases; ubuntu-latest can move ahead of it.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - hermes: v1.1.1
+            commit: 4f19896848cf7d09d934ec99c12f1c2e6c7de6ec
+            browser: true
+          # The first commit that reports the language heard and accepts the text spoken before.
+          - hermes: after v1.1.2
+            commit: 950154f9af0c7df2e1f54c1dcc77b8c2289507d9
+            browser: false
+    name: plugin (Hermes ${{ matrix.hermes }})
     steps:
       - uses: actions/checkout@v7
         with:
@@ -48,7 +59,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: NousResearch/hermes-agent
-          ref: ${{ env.HERMES_COMMIT }}
+          ref: ${{ matrix.commit }}
           path: hermes
       - uses: actions/setup-node@v7
         with:
@@ -77,6 +88,7 @@ jobs:
         working-directory: eyeline
         run: scripts/test-gateway.sh
       - name: Browser tests
+        if: matrix.browser
         working-directory: eyeline
         run: |
           (cd web && npm ci && npx playwright install --with-deps --only-shell chromium)

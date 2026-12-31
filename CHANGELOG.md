@@ -7,6 +7,7 @@ First version, rebuilt from Hermes Glasses as a Hermes platform plugin.
 - The glasses are a Hermes channel. No separate relay, API server or MCP server.
 - Speech uses the providers set in Hermes, and starts while it is still being made when the provider can stream and `ffmpeg` is installed.
 - After the first one, sentences are spoken in groups, for a steadier tone.
-- Optional filter for short stray phrases in an alphabet you do not use.
+- With ElevenLabs and a Hermes newer than 1.1.2, the tone carries over from one group to the next.
+- Optional filter for short stray phrases in a language you do not speak. It uses the language the speech service detected when Hermes passes it on, and the alphabet otherwise.
 - Hermes's approvals and questions show on the display.
 - Scheduled jobs can deliver to the glasses.

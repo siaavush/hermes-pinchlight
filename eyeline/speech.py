@@ -2,16 +2,18 @@
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import re
 import time
 import uuid
 from collections.abc import AsyncGenerator, Callable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
-from .languages import is_stray
+from .languages import SpokenLanguages
 from .streaming import MIME, stream_mp3
 
 logger = logging.getLogger(__name__)
@@ -22,6 +24,7 @@ MAX_SPOKEN_CHARS = 2500
 CLIP_SECONDS = 600.0
 MAX_CACHED_PHRASES = 100
 GROUP_CHARS = 240
+PREVIOUS_CHARS = 500  # Enough for the tone, without sending the whole answer each time.
 MEDIA_TAG = re.compile(r"MEDIA:(\S+)")
 
 _FENCE = re.compile(r"```[\s\S]*?```")
@@ -123,23 +126,33 @@ class SpeechAudio(Protocol):
 
 
 class Transcript(Protocol):
+    """Hermes after 1.1.2 also has `language` and `language_probability`."""
+
     @property
     def text(self) -> str: ...
 
 
 class SpeechBackend(Protocol):
-    """The part of Hermes's `MediaService` used here."""
+    """The part of Hermes's `MediaService` used here. Hermes after 1.1.2 also takes `previous_text` when speaking."""
 
     def transcribe(self, path: str) -> Transcript: ...
 
-    def synthesize(self, text: str) -> SpeechAudio: ...
+    def synthesize(self, text: str, **hint: Any) -> SpeechAudio: ...
 
-    def stream_pcm(self, text: str, receive: Callable[[bytes, int], bool]) -> bool: ...
+    def stream_pcm(self, text: str, receive: Callable[[bytes, int], bool], **hint: Any) -> bool: ...
+
+
+def takes_previous_text(speak: Callable[..., object]) -> bool:
+    try:
+        return "previous_text" in inspect.signature(speak).parameters
+    except (TypeError, ValueError):
+        return False
 
 
 @dataclass(slots=True)
 class _Clip:
     text: str
+    previous: str
     expires: float
     cache: bool
 
@@ -172,13 +185,14 @@ class Speech:
         clock: Callable[[], float] = time.monotonic,
         *,
         ffmpeg: str | None = None,
-        scripts: frozenset[str] = frozenset(),
+        languages: SpokenLanguages | None = None,
     ) -> None:
-        """Speech is streamed only with `ffmpeg`. `scripts` turns on the filter for stray short phrases."""
+        """Speech is streamed only with `ffmpeg`. `languages` turns on the filter for stray short phrases."""
         self._backend = backend
         self._scratch = scratch
         self._ffmpeg = ffmpeg
-        self._scripts = scripts
+        self._languages = languages or SpokenLanguages()
+        self._continues = takes_previous_text(backend.synthesize) and takes_previous_text(backend.stream_pcm)
         self._clock = clock
         self._clips: dict[str, _Clip] = {}
         self._phrases: dict[str, tuple[str, bytes]] = {}
@@ -187,31 +201,37 @@ class Speech:
         """Raises whatever the backend raises. The recording is deleted right after."""
         suffix = RECORDING_TYPES.get(mime.split(";")[0].strip().lower(), ".webm")
 
-        def run() -> str:
+        def run() -> Transcript:
             self._scratch.mkdir(parents=True, exist_ok=True, mode=0o700)
             path = self._scratch / f"{uuid.uuid4()}{suffix}"
             try:
                 path.touch(mode=0o600)
                 path.write_bytes(audio)
-                return self._backend.transcribe(str(path)).text
+                return self._backend.transcribe(str(path))
             finally:
                 path.unlink(missing_ok=True)
 
-        text = clean_transcript(await asyncio.to_thread(run))
-        if is_stray(text, self._scripts):
-            logger.info("Eyeline: ignored a short phrase in another alphabet")
+        heard = await asyncio.to_thread(run)
+        text = clean_transcript(heard.text)
+        language, probability = getattr(heard, "language", None), getattr(heard, "language_probability", None)
+        if self._languages.is_stray(text, language, probability):
+            sure = "" if probability is None else f", {probability:.0%} sure"
+            logger.info("Eyeline: ignored a short phrase (language: %s%s)", language or "not reported", sure)
             return ""
         return text
 
-    def prepare(self, text: str, *, cache: bool = False) -> str | None:
-        """Queue text to be spoken and return its clip ID, or `None` when there is nothing to say."""
+    def prepare(self, text: str, previous: str = "", *, cache: bool = False) -> str | None:
+        """Queue text to be spoken and return its clip ID, or `None` when there is nothing to say.
+
+        `previous` is what was said just before in this answer, so the tone carries over.
+        """
         spoken = speakable(text)
         if not any(char.isalnum() for char in spoken):
             return None
         now = self._clock()
         self._clips = {key: clip for key, clip in self._clips.items() if clip.expires > now}
         clip_id = str(uuid.uuid4())
-        self._clips[clip_id] = _Clip(spoken, now + CLIP_SECONDS, cache)
+        self._clips[clip_id] = _Clip(spoken, recent(previous), now + CLIP_SECONDS, cache)
         return clip_id
 
     async def audio(self, clip_id: str) -> tuple[str, ByteStream] | None:
@@ -222,7 +242,7 @@ class Speech:
         if cached := self._phrases.get(clip.text):
             return cached[0], _once(cached[1])
         if self._ffmpeg:
-            stream = stream_mp3(self._backend, self._ffmpeg, clip.text)
+            stream = stream_mp3(partial(self._backend.stream_pcm, **self._hint(clip)), self._ffmpeg, clip.text)
             try:
                 # Waiting for the first bytes leaves time to fall back when streaming does not work.
                 first = await anext(stream, None)
@@ -231,7 +251,7 @@ class Speech:
                 first = None
             if first is not None:
                 return MIME, self._pass_on(clip, first, stream)
-        mime, data = await asyncio.to_thread(self._whole, clip.text)
+        mime, data = await asyncio.to_thread(self._whole, clip)
         self._keep(clip, mime, data)
         return mime, _once(data)
 
@@ -248,8 +268,11 @@ class Speech:
         if clip.cache and len(self._phrases) < MAX_CACHED_PHRASES:
             self._phrases[clip.text] = mime, data
 
-    def _whole(self, text: str) -> tuple[str, bytes]:
-        paths = [Path(path) for path in self._backend.synthesize(text).paths]
+    def _hint(self, clip: _Clip) -> dict[str, str]:
+        return {"previous_text": clip.previous} if clip.previous and self._continues else {}
+
+    def _whole(self, clip: _Clip) -> tuple[str, bytes]:
+        paths = [Path(path) for path in self._backend.synthesize(clip.text, **self._hint(clip)).paths]
         if not paths:
             raise RuntimeError("Hermes returned no audio")
         data = [path.read_bytes() for path in paths]
@@ -260,6 +283,14 @@ class Speech:
             logger.warning("Eyeline: speech came in %d parts; playing the first", len(data))
             return mime, data[0]
         return mime, b"".join(data)
+
+
+def recent(text: str) -> str:
+    """The end of a longer text, starting at a word."""
+    if len(text) <= PREVIOUS_CHARS:
+        return text
+    end = text[-PREVIOUS_CHARS:]
+    return end[end.find(" ") + 1 :]
 
 
 async def _once(data: bytes) -> ByteStream:

@@ -12,7 +12,7 @@ READ_BYTES = 16_384
 
 
 class PcmSource(Protocol):
-    def stream_pcm(self, text: str, receive: Callable[[bytes, int], bool]) -> bool: ...
+    def __call__(self, text: str, receive: Callable[[bytes, int], bool]) -> bool: ...
 
 
 class _Encoder:
@@ -79,7 +79,7 @@ async def stream_mp3(source: PcmSource, ffmpeg: str, text: str) -> AsyncGenerato
             return encoder.write(pcm)
 
         try:
-            source.stream_pcm(text, receive)
+            source(text, receive)
         finally:
             if encoder is not None:
                 encoder.close(kill=stopped.is_set())

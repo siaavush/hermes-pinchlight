@@ -82,15 +82,17 @@ Under `plugins.entries.eyeline.settings` in `config.yaml`. Restart the gateway a
 | `idle_reset_minutes` | `30` | Silence before a new conversation. `0` turns it off |
 | `cue_after_seconds` | `3` | Wait before "One moment, checking email." `0` turns it off |
 | `stream_speech` | `true` | Play speech while it is being made. Turn it off if it stutters on your glasses |
-| `languages` | | The languages you speak, such as `en, fa`. Drops one- and two-word phrases heard in another alphabet, which are usually noise. Empty keeps everything |
+| `languages` | | The languages you speak, such as `en, fa`. Drops one- and two-word phrases heard in another language, or heard unclearly, which are usually noise. Common answers such as "yes" and "stop" are always kept. Empty keeps everything |
 | `image_days` | `7` | How long to keep images Hermes showed |
 
 ## Known limits
 
 - The first answer after a gateway restart takes several seconds longer, while Hermes loads.
 - Without `ffmpeg` or a provider that can stream, speech starts only after a whole sentence is made.
-- The first sentence is spoken on its own and later ones in groups. Inside a group, the highlight is an estimate and can be slightly early or late. The tone can still shift a little between groups, because Hermes does not let a plugin pass on what was said before.
-- `languages` compares alphabets, so it cannot tell English from Spanish.
+- The first sentence is spoken on its own and later ones in groups. Inside a group, the highlight is an estimate and can be slightly early or late.
+- The tone carries over between groups only with ElevenLabs (not its Eleven v3 models) and a Hermes newer than 1.1.2. Otherwise it can shift a little.
+- Hermes listens for English unless told otherwise. If you speak another language or several, set `stt.language` to `""` so your speech-to-text provider detects it.
+- With Hermes 1.1.2 or older, or a speech-to-text provider that does not report the language, `languages` can only compare alphabets, so it cannot tell English from Spanish.
 - `hermes send --to eyeline` does not work, because only the running gateway is connected to the glasses.
 - The Hermes plugin SDK is in beta. A Hermes update may need an Eyeline update.
 

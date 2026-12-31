@@ -65,6 +65,26 @@ async def read(clip):
     return mime, b"".join([data async for data in chunks])
 
 
+class NewerBackend(FakeBackend):
+    """Hermes after 1.1.2: reports the language heard and takes what was said before."""
+
+    def __init__(self, folder: Path, heard="hello", language=None, probability=None):
+        super().__init__(folder, heard)
+        self.language, self.probability, self.hints = language, probability, []
+
+    def transcribe(self, path):
+        text = super().transcribe(path).text
+        return SimpleNamespace(text=text, language=self.language, language_probability=self.probability)
+
+    def synthesize(self, text, *, previous_text=None):
+        self.hints.append(previous_text)
+        return super().synthesize(text)
+
+    def stream_pcm(self, text, receive, *, previous_text=None):
+        self.hints.append(previous_text)
+        return super().stream_pcm(text, receive)
+
+
 class FakeGateway:
     def __init__(self):
         self.asked, self.commands, self.conversation = [], [], None
@@ -83,10 +103,10 @@ class FakeGateway:
 
 
 class Rig:
-    def __init__(self, folder: Path, **options):
+    def __init__(self, folder: Path, backend=None, **options):
         self.now = 1000.0
         self.hub, self.socket = Hub(), FakeSocket()
-        self.backend = FakeBackend(folder)
+        self.backend = backend or FakeBackend(folder)
         self.speech = Speech(self.backend, folder / "recordings")
         self.gateway = FakeGateway()
         options = {"cue_seconds": 0, **options}

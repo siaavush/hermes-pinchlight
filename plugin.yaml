@@ -26,7 +26,7 @@ config_schema:
   idle_reset_minutes: {type: float, default: 30, label: "New conversation after", description: "Minutes of silence before the next question starts fresh. 0 turns this off"}
   cue_after_seconds: {type: float, default: 3, label: "Say what Hermes is doing after", description: "Seconds without speech before a short spoken progress line. 0 turns this off"}
   stream_speech: {type: bool, default: true, label: "Start speaking sooner", description: "Play speech while it is still being made. Needs ffmpeg and a speech provider that can stream"}
-  languages: {type: str, default: "", label: "Languages you speak", description: "Codes such as `en, fa`. Drops one- and two-word phrases heard in another alphabet, usually noise. Empty keeps everything"}
+  languages: {type: str, default: "", label: "Languages you speak", description: "Codes such as `en, fa`. Drops one- and two-word phrases heard in another language, usually noise. Empty keeps everything"}
   image_days: {type: float, default: 7, label: "Keep shown images for", description: "Days to keep copies of images Hermes showed on the glasses"}
 provides_tools:
   - eyeline_capture_photo

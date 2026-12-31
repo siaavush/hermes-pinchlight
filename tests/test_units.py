@@ -9,11 +9,11 @@ import pytest
 from eyeline.conversation import local_command, utf16
 from eyeline.hub import REPLAY_SECONDS, GlassesError, Hub
 from eyeline.labels import cue_text, tool_label
-from eyeline.languages import is_stray, scripts_for
+from eyeline.languages import SpokenLanguages
 from eyeline.media import ImageStore, decode_data_url
 from eyeline.speech import MAX_SPOKEN_CHARS, SentenceChunker, SentenceGrouper, Speech, clean_transcript, speakable
 from eyeline.transport import describe_approval, describe_message
-from helpers import PNG, FakeBackend, FakeSocket, read, until
+from helpers import PNG, FakeBackend, FakeSocket, NewerBackend, read, until
 
 
 def test_local_commands_match_whole_requests_only():
@@ -177,20 +177,36 @@ def test_sentences_are_grouped_after_the_first():
 
 
 def test_stray_phrases_in_another_alphabet():
-    scripts = scripts_for("en, fa")
+    spoken = SpokenLanguages.parse("en, fa")
     for text in ("谢谢", "Спасибо.", "ありがとう", "감사합니다", "Продолжение следует"):
-        assert is_stray(text, scripts) and not is_stray(text, scripts_for(""))
+        assert spoken.is_stray(text) and not SpokenLanguages.parse("").is_stray(text)
     for text in ("yes", "بله", "OK بله", "Gracias", "42", "ну да конечно можно", "谢谢 Dana"):
-        assert not is_stray(text, scripts)
-    assert not is_stray("谢谢", scripts_for("en,zh-CN")) and not is_stray("OK", scripts_for("fa"))
+        assert not spoken.is_stray(text)
+    assert not SpokenLanguages.parse("en,zh-CN").is_stray("谢谢") and not SpokenLanguages.parse("fa").is_stray("Dana")
     with pytest.raises(ValueError, match="english"):
-        scripts_for("english, fa")
+        SpokenLanguages.parse("english, fa")
+
+
+def test_stray_phrases_by_detected_language():
+    spoken = SpokenLanguages.parse("en, fa")
+    assert spoken.is_stray("Gracias.", "es", 0.99) and spoken.is_stray("So him", "en", 0.4)
+    assert not spoken.is_stray("Lights off", "en", 0.95) and not spoken.is_stray("Lights off", "en")
+    for text in ("Stop.", "no", "نه", "بله"):
+        assert not spoken.is_stray(text, "es", 0.3), "a clear answer is never dropped"
+    assert not spoken.is_stray("Dónde está Dana", "es", 0.99), "longer speech is never dropped"
+    assert not SpokenLanguages().is_stray("Gracias.", "es", 0.2)
+    assert not SpokenLanguages.parse("nb").is_stray("Tusen takk", "no", 0.9)
 
 
 async def test_stray_phrase_is_not_a_question(tmp_path):
+    english = SpokenLanguages.parse("en")
     backend = FakeBackend(tmp_path, heard="谢谢")
-    assert await Speech(backend, tmp_path, scripts=scripts_for("en")).transcribe(b"a", "audio/webm") == ""
+    assert await Speech(backend, tmp_path, languages=english).transcribe(b"a", "audio/webm") == ""
     assert await Speech(backend, tmp_path).transcribe(b"a", "audio/webm") == "谢谢"
+    newer = NewerBackend(tmp_path, "Gracias.", "es", 0.97)
+    assert await Speech(newer, tmp_path, languages=english).transcribe(b"a", "audio/webm") == ""
+    newer.language = "en"
+    assert await Speech(newer, tmp_path, languages=english).transcribe(b"a", "audio/webm") == "Gracias."
 
 
 needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
@@ -235,3 +251,16 @@ async def test_whole_files_are_used_when_streaming_does_not_work(tmp_path, probl
     broken = Speech(backend, tmp_path, ffmpeg="/bin/false")
     backend.stream_error, backend.pcm = None, [QUARTER_SECOND] * 8
     assert (await read(await broken.audio(broken.prepare("Bye."))))[1] == b"Bye."
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("streams", [True, False])
+async def test_newer_hermes_is_told_what_was_said_before(tmp_path, streams):
+    backend = NewerBackend(tmp_path)
+    backend.pcm = [QUARTER_SECOND] * 4 if streams else []
+    speech = Speech(backend, tmp_path, ffmpeg=shutil.which("ffmpeg") if streams else None)
+    await read(await speech.audio(speech.prepare("One.")))
+    await read(await speech.audio(speech.prepare("Two.", "One.")))
+    await read(await speech.audio(speech.prepare("Three.", "word " * 200)))
+    assert backend.hints[:2] == [None, "One."]
+    assert backend.hints[2].startswith("word ") and 490 < len(backend.hints[2]) <= 500

@@ -546,7 +546,7 @@ class Conversation:
         spoken = speakable(sentence)
         if full is not None:
             spoken = spoken[: max(0, len(full) - len(speech.said) - len(gap))].rstrip()
-        audio = self._speech.prepare(spoken) if spoken else None
+        audio = self._speech.prepare(spoken, speech.said) if spoken else None
         if audio is None:
             return None
         speech.said += gap + spoken
