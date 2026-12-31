@@ -68,6 +68,33 @@ async def rig(tmp_path):
     assert not live
 
 
+async def test_closes_its_port_after_hermes_disposed_the_plugin(tmp_path):
+    class Services(SimpleNamespace):
+        disposed = False
+
+        def __getattribute__(self, name):
+            if name != "disposed" and self.disposed:
+                raise RuntimeError("plugin activation has been disposed")
+            return super().__getattribute__(name)
+
+    services = Services(
+        profile="default",
+        data_dir=tmp_path,
+        media=FakeBackend(tmp_path),
+        settings=SimpleNamespace(get=lambda key, default=None: default),
+        secrets=SimpleNamespace(get=lambda key: "t" * 40),
+    )
+    live = {}
+    transport = Transport(services, PlatformSettings(extra={"port": 0}), live)
+    assert await transport.connect(None, report_failure=lambda *_: None, is_reconnect=False)
+    host, port = transport._server._runner.addresses[0][:2]
+    services.disposed = True
+    await transport.disconnect()
+    assert not live
+    with pytest.raises(OSError):
+        await asyncio.open_connection(host, port)
+
+
 def message(text="", payload=None, thread=None, **extra):
     return Outbound(chat_id="wearer", text=text, payload=payload, thread_id=thread, **extra)
 

@@ -92,6 +92,8 @@ class Transport:
 
     def __init__(self, services: Services, settings: PlatformSettings, live: "dict[str, Transport]") -> None:
         self._services = services
+        # Kept, because Hermes refuses service calls once it is replacing the plugin, and closing must still work.
+        self._profile = services.profile
         self._settings = settings
         self._live = live
         self._dispatch: Dispatch | None = None
@@ -138,13 +140,13 @@ class Transport:
         self._dispatch = dispatch
         self._loop = asyncio.get_running_loop()
         self._ticker = asyncio.create_task(self._tick())
-        self._live[self._services.profile] = self
+        self._live[self._profile] = self
         logger.info("Eyeline is listening on http://%s:%s", host, port)
         return True
 
     async def disconnect(self) -> None:
-        if self._live.get(self._services.profile) is self:
-            del self._live[self._services.profile]
+        if self._live.get(self._profile) is self:
+            del self._live[self._profile]
         self._dispatch = self._loop = None
         ticker, self._ticker = self._ticker, None
         if ticker is not None:
