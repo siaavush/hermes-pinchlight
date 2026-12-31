@@ -5,9 +5,9 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-from eyeline.conversation import Conversation
-from eyeline.hub import Hub
-from eyeline.speech import Speech
+from pinchlight.conversation import Conversation
+from pinchlight.hub import Hub
+from pinchlight.speech import Speech
 
 PNG = "data:image/png;base64,iVBORw0KGgo="
 

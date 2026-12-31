@@ -3,11 +3,11 @@
 import re
 
 TOOL_LABELS = {
-    "eyeline_capture_photo": "Looking",
-    "eyeline_record_clip": "Watching",
-    "eyeline_get_location": "Checking location",
-    "eyeline_show_card": "Preparing card",
-    "eyeline_confirm": "Waiting for you",
+    "pinchlight_capture_photo": "Looking",
+    "pinchlight_record_clip": "Watching",
+    "pinchlight_get_location": "Checking location",
+    "pinchlight_show_card": "Preparing card",
+    "pinchlight_confirm": "Waiting for you",
     "clarify": "Waiting for you",
     "vision_analyze": "Looking",
     "web_search": "Searching the web",

@@ -1,4 +1,4 @@
-"""Declares the channel, its hooks, tools, skill and `hermes eyeline` commands."""
+"""Declares the channel, its hooks, tools, skill and `hermes pinchlight` commands."""
 
 import secrets as random
 from collections.abc import Mapping
@@ -16,14 +16,14 @@ from .transport import DEFAULT_HOST, DEFAULT_PORT, PLATFORM, WEARER, Transport
 HINT = (
     "You are speaking through the wearer's Meta Ray-Ban Display glasses. Your reply is read aloud and shown on a small "
     "display: answer in short, speakable prose, with no markdown, tables, lists or URLs unless asked. Reply in the "
-    "language the wearer used. When the request needs sight and no photo is attached, call eyeline_capture_photo (or "
-    "eyeline_record_clip for motion), then vision_analyze on the path it returns. Call eyeline_get_location for "
-    '"where am I" or nearby questions. Use eyeline_confirm before doing anything irreversible.'
+    "language the wearer used. When the request needs sight and no photo is attached, call pinchlight_capture_photo "
+    "(or pinchlight_record_clip for motion), then vision_analyze on the path it returns. Call pinchlight_get_location "
+    'for "where am I" or nearby questions. Use pinchlight_confirm before doing anything irreversible.'
 )
 
 
 def _token(services: Services) -> str:
-    return services.secrets.get("EYELINE_TOKEN") or ""
+    return services.secrets.get("PINCHLIGHT_TOKEN") or ""
 
 
 def _configured(services: Services) -> bool:
@@ -47,12 +47,12 @@ def _link(services: Services) -> str:
 
 
 def _add_commands(plugin: Plugin) -> None:
-    @plugin.cli_command("eyeline", "Set up and connect Meta Ray-Ban Display glasses")
+    @plugin.cli_command("pinchlight", "Set up and connect Meta Ray-Ban Display glasses")
     def overview(ctx: CliContext, args: Mapping[str, object]) -> str:
-        return "Use: hermes eyeline setup | hermes eyeline link"
+        return "Use: hermes pinchlight setup | hermes pinchlight link"
 
     @plugin.cli_command(
-        "eyeline setup",
+        "pinchlight setup",
         "Create the private link for the glasses",
         arguments=(
             CliArgument("--url", "Public https:// address of your tunnel or proxy"),
@@ -68,23 +68,23 @@ def _add_commands(plugin: Plugin) -> None:
                 return CliResult("The address must look like https://glasses.example.com", 2)
             services.settings.set("public_url", url)
         if args.get("new_token") or not _configured(services):
-            services.secrets.set("EYELINE_TOKEN", random.token_urlsafe(32))
+            services.secrets.set("PINCHLIGHT_TOKEN", random.token_urlsafe(32))
         # Needed when GATEWAY_ALLOWED_USERS is set. Scheduled jobs deliver to the home channel.
-        services.secrets.set("EYELINE_ALLOWED_USERS", WEARER)
-        services.secrets.set("EYELINE_HOME_CHANNEL", WEARER)
+        services.secrets.set("PINCHLIGHT_ALLOWED_USERS", WEARER)
+        services.secrets.set("PINCHLIGHT_HOME_CHANNEL", WEARER)
         port = services.settings.get("port", DEFAULT_PORT)
         return CliResult(
-            f"Eyeline is set up.\n\n"
+            f"Pinchlight is set up.\n\n"
             f"1. Restart the gateway: hermes gateway restart\n"
             f"2. Point your HTTPS tunnel or proxy at http://127.0.0.1:{port}\n"
             f"3. Add this private link to the glasses:\n\n   {_link(services)}\n\n"
             f"Anyone with this link can use your agent as you. Keep it secret."
         )
 
-    @plugin.cli_command("eyeline link", "Show the private link for the glasses")
+    @plugin.cli_command("pinchlight link", "Show the private link for the glasses")
     def link(ctx: CliContext, args: Mapping[str, object]) -> CliResult:
         if not _configured(ctx.services):
-            return CliResult("Not set up yet. Run: hermes eyeline setup", 1)
+            return CliResult("Not set up yet. Run: hermes pinchlight setup", 1)
         return CliResult(_link(ctx.services))
 
 
@@ -98,16 +98,16 @@ def declare(plugin: Plugin) -> None:
     plugin.platform(
         Platform(
             name=PLATFORM,
-            label="Eyeline",
+            label="Pinchlight",
             available=lambda: True,
             configured=_configured,
             create=create,
             seed=_seed,
             cards=True,
             access_policy=True,
-            allowed_users_env="EYELINE_ALLOWED_USERS",
-            home_channel_env="EYELINE_HOME_CHANNEL",
-            env_enable_credentials=("EYELINE_TOKEN",),
+            allowed_users_env="PINCHLIGHT_ALLOWED_USERS",
+            home_channel_env="PINCHLIGHT_HOME_CHANNEL",
+            env_enable_credentials=("PINCHLIGHT_TOKEN",),
             traits=PlatformTraits(
                 max_message_length=100_000,
                 supports_message_editing=False,
@@ -157,4 +157,4 @@ def declare(plugin: Plugin) -> None:
 
     add_tools(plugin, live)
     _add_commands(plugin)
-    plugin.skill("glasses", "skills/eyeline/SKILL.md", "Answer someone who is wearing Meta Ray-Ban Display glasses")
+    plugin.skill("glasses", "skills/pinchlight/SKILL.md", "Answer someone who is wearing Meta Ray-Ban Display glasses")

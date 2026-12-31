@@ -182,7 +182,7 @@ class Conversation:
         )
 
     def _new_session(self) -> None:
-        self.session = f"eyeline-{uuid.uuid4()}"
+        self.session = f"pinchlight-{uuid.uuid4()}"
         self._last_activity = 0.0
         self._last_answer = ""
         self._turns = []
@@ -299,7 +299,7 @@ class Conversation:
             run.submitted = True
             await self._gateway.ask(run.session, message_id, text, stored)
         except Exception:
-            logger.exception("Eyeline: could not pass the question to Hermes")
+            logger.exception("Pinchlight: could not pass the question to Hermes")
             if self._run is run:
                 self._close(run)
                 self._error("Hermes is unavailable.")
@@ -339,7 +339,7 @@ class Conversation:
             await self._gateway.command(run.session, "/stop")
             await asyncio.wait_for(run.finished.wait(), STOP_SECONDS)
         except TimeoutError:
-            logger.warning("Eyeline: Hermes did not confirm the stop in time")
+            logger.warning("Pinchlight: Hermes did not confirm the stop in time")
         finally:
             if self._stopping is run:
                 self._stopping = None

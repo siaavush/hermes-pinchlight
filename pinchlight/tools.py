@@ -21,7 +21,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
     def glasses(ctx: ToolCall) -> Transport:
         transport = live.get(ctx.services.profile)
         if transport is None:
-            raise GlassesError("Eyeline is not running in this Hermes process. It works from the gateway.")
+            raise GlassesError("Pinchlight is not running in this Hermes process. It works from the gateway.")
         return transport
 
     def request(ctx: ToolCall, kind: str, args: dict[str, object], timeout: float) -> Mapping[str, object]:
@@ -51,7 +51,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
         return saved.path
 
     @plugin.tool(default_platforms=(PLATFORM,), summary="Take a photo with the glasses", emoji="📷")
-    def eyeline_capture_photo(
+    def pinchlight_capture_photo(
         ctx: ToolCall, reason: Annotated[str, Field(max_length=80, description="Short reason shown to the wearer")] = ""
     ) -> object:
         """Take a photo with the wearer's Meta Ray-Ban Display camera, showing what they are looking at.
@@ -67,7 +67,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
             return ToolError(str(exc))
 
     @plugin.tool(default_platforms=(PLATFORM,), summary="Record a short clip with the glasses", emoji="🎥")
-    def eyeline_record_clip(
+    def pinchlight_record_clip(
         ctx: ToolCall, seconds: Annotated[int, Field(ge=1, le=8, description="Clip length in seconds")] = 3
     ) -> object:
         """Record a short clip with the wearer's glasses camera, for when motion or a sequence matters.
@@ -86,7 +86,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
             return ToolError(str(exc))
 
     @plugin.tool(default_platforms=(PLATFORM,), summary="Get the wearer's location", emoji="📍")
-    def eyeline_get_location(ctx: ToolCall) -> object:
+    def pinchlight_get_location(ctx: ToolCall) -> object:
         """Get the wearer's current GPS position, from the phone paired with the glasses."""
         try:
             allow_sensor(ctx, "see your location")
@@ -96,7 +96,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
             return ToolError(str(exc))
 
     @plugin.tool(default_platforms=(PLATFORM,), summary="Show a card on the glasses", emoji="🪧")
-    def eyeline_show_card(
+    def pinchlight_show_card(
         ctx: ToolCall,
         title: Annotated[str, Field(max_length=60)],
         body: Annotated[str, Field(max_length=600)],
@@ -109,7 +109,7 @@ def add_tools(plugin: Plugin, live: Mapping[str, Transport]) -> None:
             return ToolError(str(exc))
 
     @plugin.tool(default_platforms=(PLATFORM,), summary="Ask the wearer yes or no", emoji="❓")
-    def eyeline_confirm(ctx: ToolCall, question: Annotated[str, Field(max_length=200)]) -> object:
+    def pinchlight_confirm(ctx: ToolCall, question: Annotated[str, Field(max_length=200)]) -> object:
         """Ask the wearer a yes/no question on the glasses and wait for the answer.
 
         Use it before anything irreversible. It does not replace Hermes's own approval prompts.

@@ -6,14 +6,14 @@ import time
 
 import pytest
 
-from eyeline.conversation import local_command, utf16
-from eyeline.hub import REPLAY_SECONDS, GlassesError, Hub
-from eyeline.labels import cue_text, tool_label
-from eyeline.languages import SpokenLanguages
-from eyeline.media import ImageStore, decode_data_url
-from eyeline.speech import MAX_SPOKEN_CHARS, SentenceChunker, SentenceGrouper, Speech, clean_transcript, speakable
-from eyeline.transport import describe_approval, describe_message
 from helpers import PNG, FakeBackend, FakeSocket, NewerBackend, read, until
+from pinchlight.conversation import local_command, utf16
+from pinchlight.hub import REPLAY_SECONDS, GlassesError, Hub
+from pinchlight.labels import cue_text, tool_label
+from pinchlight.languages import SpokenLanguages
+from pinchlight.media import ImageStore, decode_data_url
+from pinchlight.speech import MAX_SPOKEN_CHARS, SentenceChunker, SentenceGrouper, Speech, clean_transcript, speakable
+from pinchlight.transport import describe_approval, describe_message
 
 
 def test_local_commands_match_whole_requests_only():
@@ -28,7 +28,7 @@ def test_local_commands_match_whole_requests_only():
 
 
 def test_tool_labels_are_friendly():
-    assert tool_label("eyeline_capture_photo") == "Looking"
+    assert tool_label("pinchlight_capture_photo") == "Looking"
     assert tool_label("mcp__ha__turn_on") == "Controlling your home"
     assert tool_label("mcp__ha__get_state") == "Checking your home"
     assert tool_label("terminal", "notmuch search tag:unread") == "Checking email"

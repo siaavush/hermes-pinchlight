@@ -1,5 +1,5 @@
-Eyeline
-Copyright 2026 The Eyeline authors
+Pinchlight
+Copyright 2026 The Pinchlight authors
 
 Licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -15,6 +15,6 @@ static/ also contains React, React DOM and Scheduler
 The avatar and the app icon are drawn with blobatar (https://github.com/Alain00/blobatar)
   Copyright (c) 2026 Alain. MIT License, see THIRD_PARTY_LICENSES.md.
 
-Eyeline is an independent project. It is not affiliated with, endorsed by or
+Pinchlight is an independent project. It is not affiliated with, endorsed by or
 sponsored by Nous Research, Meta Platforms, Inc. or EssilorLuxottica.
 Product names are trademarks of their owners.

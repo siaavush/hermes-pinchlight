@@ -216,7 +216,7 @@ class Speech:
         language, probability = getattr(heard, "language", None), getattr(heard, "language_probability", None)
         if self._languages.is_stray(text, language, probability):
             sure = "" if probability is None else f", {probability:.0%} sure"
-            logger.info("Eyeline: ignored a short phrase (language: %s%s)", language or "not reported", sure)
+            logger.info("Pinchlight: ignored a short phrase (language: %s%s)", language or "not reported", sure)
             return ""
         return text
 
@@ -247,7 +247,7 @@ class Speech:
                 # Waiting for the first bytes leaves time to fall back when streaming does not work.
                 first = await anext(stream, None)
             except Exception:
-                logger.warning("Eyeline: could not stream speech, making a whole file instead", exc_info=True)
+                logger.warning("Pinchlight: could not stream speech, making a whole file instead", exc_info=True)
                 first = None
             if first is not None:
                 return MIME, self._pass_on(clip, first, stream)
@@ -280,7 +280,7 @@ class Speech:
             path.unlink(missing_ok=True)
         mime = AUDIO_TYPES.get(paths[0].suffix.lower(), "application/octet-stream")
         if len(data) > 1 and mime not in ("audio/mpeg", "audio/aac"):
-            logger.warning("Eyeline: speech came in %d parts; playing the first", len(data))
+            logger.warning("Pinchlight: speech came in %d parts; playing the first", len(data))
             return mime, data[0]
         return mime, b"".join(data)
 

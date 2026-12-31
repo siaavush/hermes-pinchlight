@@ -11,9 +11,9 @@ pytest.importorskip("hermes_sdk")
 from hermes_sdk import ToolError
 from hermes_sdk.platform import ApprovalCard, Media, Outbound, PlatformSettings
 
-from eyeline.tools import add_tools
-from eyeline.transport import Transport
 from helpers import PNG, FakeBackend, FakeSocket, until
+from pinchlight.tools import add_tools
+from pinchlight.transport import Transport
 
 
 class Tools:
@@ -105,9 +105,9 @@ def origin(platform, thread=None):
 
 async def test_camera_asks_first_outside_the_wearers_turn(rig):
     rig.open_app()
-    for source in (None, origin("telegram", "x"), origin("eyeline", "an-older-conversation")):
+    for source in (None, origin("telegram", "x"), origin("pinchlight", "an-older-conversation")):
         rig.socket.sent.clear()
-        taking = rig.tool("eyeline_capture_photo", source)
+        taking = rig.tool("pinchlight_capture_photo", source)
         asked = await rig.answer("confirm", {"confirmed": False})
         assert "take a photo" in asked["args"]["question"]
         assert isinstance(await taking, ToolError)
@@ -116,21 +116,21 @@ async def test_camera_asks_first_outside_the_wearers_turn(rig):
 
 async def test_camera_after_consent_and_in_the_wearers_turn(rig):
     rig.open_app()
-    taking = rig.tool("eyeline_capture_photo", origin("telegram", "x"))
+    taking = rig.tool("pinchlight_capture_photo", origin("telegram", "x"))
     await rig.answer("confirm", {"confirmed": True})
     await rig.answer("photo", {"dataUrl": PNG})
     assert (await taking)["image"] == "/saved.png"
 
     rig.socket.sent.clear()
     await rig.transport.conversation.ask("look")
-    taking = rig.tool("eyeline_capture_photo", origin("eyeline", rig.inbound[0].thread_id))
+    taking = rig.tool("pinchlight_capture_photo", origin("pinchlight", rig.inbound[0].thread_id))
     await rig.answer("photo", {"dataUrl": PNG})
     assert (await taking)["image"] == "/saved.png"
     assert not [m for m in rig.socket.of("request") if m["kind"] == "confirm"]
 
 
 async def test_tools_fail_clearly_without_the_app(rig):
-    result = await rig.tool("eyeline_show_card", None, title="Hi", body="There")
+    result = await rig.tool("pinchlight_show_card", None, title="Hi", body="There")
     assert isinstance(result, ToolError) and "not open" in str(result)
 
 

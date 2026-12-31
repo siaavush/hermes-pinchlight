@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from eyeline import conversation
 from helpers import PNG, NewerBackend, Rig, read, until
+from pinchlight import conversation
 
 
 @pytest.fixture
@@ -55,7 +55,7 @@ async def test_each_clip_knows_what_was_said_before(tmp_path):
 
 
 async def test_a_waiting_sentence_is_spoken_when_the_answer_pauses(rig, monkeypatch):
-    monkeypatch.setattr("eyeline.conversation.GROUP_SECONDS", 0.03)
+    monkeypatch.setattr("pinchlight.conversation.GROUP_SECONDS", 0.03)
     await rig.talk.ask("hi")
     rig.talk.on_delta("t1", "One. Two. ")
     await until(lambda: rig.said() == ["One.", "Two."])

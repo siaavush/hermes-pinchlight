@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "name": "Eyeline",
+  "name": "Pinchlight",
   "description": "Talk to your own Hermes agent. Unofficial.",
   "appearance": {
     "theme_color": "#7FE787",
     "icon": {
-      "src": "eyeline.svg"
+      "src": "pinchlight.svg"
     }
   }
 }

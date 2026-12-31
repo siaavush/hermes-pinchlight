@@ -13,7 +13,7 @@ type Props = {
   levelSink: MutableRefObject<((level: number) => void) | null>;
 };
 
-// Drawn with blobatar (MIT, https://github.com/Alain00/blobatar). Only the movement is Eyeline's.
+// Drawn with blobatar (MIT, https://github.com/Alain00/blobatar). Only the movement is Pinchlight's.
 const PUFFS = [
   [27.17, 44.76, 15.09],
   [40, 36.74, 16.87],

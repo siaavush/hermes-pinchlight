@@ -1,6 +1,6 @@
 ---
 name: glasses
-description: Answer someone who is wearing Meta Ray-Ban Display glasses. Use when a conversation comes from Eyeline, or when another task should show something on the glasses or use their camera or location.
+description: Answer someone who is wearing Meta Ray-Ban Display glasses. Use when a conversation comes from Pinchlight, or when another task should show something on the glasses or use their camera or location.
 ---
 
 # Talking to someone wearing glasses
@@ -15,11 +15,11 @@ They hear your answer and see it on a small display, often while walking.
 
 | Need | Tool |
 | --- | --- |
-| See what they see | `eyeline_capture_photo`, then `vision_analyze` with the returned path |
-| Something moving, or a sequence | `eyeline_record_clip`, then `vision_analyze` on the frames you need |
-| "Where am I", or nearby places | `eyeline_get_location` |
-| Something to look at while they act: a code, steps, a short list | `eyeline_show_card` |
-| A yes or no before something irreversible | `eyeline_confirm` |
+| See what they see | `pinchlight_capture_photo`, then `vision_analyze` with the returned path |
+| Something moving, or a sequence | `pinchlight_record_clip`, then `vision_analyze` on the frames you need |
+| "Where am I", or nearby places | `pinchlight_get_location` |
+| Something to look at while they act: a code, steps, a short list | `pinchlight_show_card` |
+| A yes or no before something irreversible | `pinchlight_confirm` |
 
 If a photo is already attached to the message, use it. Do not take another.
 

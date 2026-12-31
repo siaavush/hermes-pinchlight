@@ -11,7 +11,7 @@ Use **Security → Report a vulnerability** on this repository. Please do not op
 - **Same origin:** requests and WebSockets from other websites are refused.
 - **No other sites:** a Content-Security-Policy keeps the app from loading or contacting anything else.
 - **Camera and location:** used without asking again only while a request the wearer started is running. Everything else needs a Yes on the glasses.
-- **Approvals:** Hermes decides what needs approval. Eyeline only shows the question and passes on the answer.
+- **Approvals:** Hermes decides what needs approval. Pinchlight only shows the question and passes on the answer.
 - **One helper program:** `ffmpeg`, if installed, turns speech from Hermes into MP3. It gets fixed arguments and only audio, never text.
 - **Local by default:** the server listens on `127.0.0.1`.
 
@@ -23,4 +23,4 @@ Reachable without signing in: `/healthz`, the sign-in page and its script, and t
 - Your tunnel or proxy provider, if it decrypts HTTPS.
 - Hidden instructions in content Hermes reads while it works on your request.
 
-If your link leaks, run `hermes eyeline setup --new-token`, restart the gateway, and add the new link to the glasses. The old link and every signed-in device stop working.
+If your link leaks, run `hermes pinchlight setup --new-token`, restart the gateway, and add the new link to the glasses. The old link and every signed-in device stop working.

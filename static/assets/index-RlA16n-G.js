@@ -23837,7 +23837,7 @@ var Connection = class {
 	}
 };
 // src/useKeyLog.ts
-var STORAGE_KEY = "eyeline-keys";
+var STORAGE_KEY = "pinchlight-keys";
 /** `?keys=1` turns on an on-screen log of raw key events (for checking what the glasses send); `?keys=0` turns it off. */
 function enabled() {
 	const flag = new URLSearchParams(window.location.search).get("keys");

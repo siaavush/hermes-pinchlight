@@ -1,4 +1,4 @@
-"""Eyeline in a real Hermes gateway. Skipped unless HERMES_SRC names a prepared Hermes checkout."""
+"""Pinchlight in a real Hermes gateway. Skipped unless HERMES_SRC names a prepared Hermes checkout."""
 
 import asyncio
 import json
@@ -141,7 +141,7 @@ async def test_location_and_refusal(glasses):
 async def test_approval(glasses, choice, answer):
     await glasses.say(f"delete my notes ({choice})")
     asked = await glasses.next("approval")
-    assert asked["command"] == "rm -rf /tmp/eyeline-test-notes.txt" and "once" in asked["choices"]
+    assert asked["command"] == "rm -rf /tmp/pinchlight-test-notes.txt" and "once" in asked["choices"]
     await glasses.socket.send_json({"type": "approval", "choice": choice})
     assert (await glasses.next("final"))["text"] == answer
 
@@ -182,14 +182,14 @@ async def test_failure_is_reported(glasses):
 
 
 def test_setup_command(stack):
-    # Keep this last: Hermes reconnects Eyeline a while after the secret changes.
-    link = stack.hermes("eyeline", "link").strip()
+    # Keep this last: Hermes reconnects Pinchlight a while after the secret changes.
+    link = stack.hermes("pinchlight", "link").strip()
     assert link == f"https://glasses.example.com/#k={stack.token}" and len(stack.token) >= 43
     for bad in ("http://glasses.example.com", "https://glasses.example.com/path", "glasses.example.com"):
         with pytest.raises(RuntimeError, match="must look like"):
-            stack.hermes("eyeline", "setup", "--url", bad)
-    stack.hermes("eyeline", "setup")
-    assert stack.hermes("eyeline", "link").strip() == link
-    assert stack.token not in stack.hermes("eyeline", "setup", "--new-token")
-    changed = stack.hermes("eyeline", "link").strip()
+            stack.hermes("pinchlight", "setup", "--url", bad)
+    stack.hermes("pinchlight", "setup")
+    assert stack.hermes("pinchlight", "link").strip() == link
+    assert stack.token not in stack.hermes("pinchlight", "setup", "--new-token")
+    changed = stack.hermes("pinchlight", "link").strip()
     assert changed.startswith("https://glasses.example.com/#k=") and changed != link

@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          path: eyeline
+          path: pinchlight
       - uses: actions/checkout@v7
         with:
           repository: NousResearch/hermes-agent
@@ -65,31 +65,31 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: eyeline/web/package-lock.json
+          cache-dependency-path: pinchlight/web/package-lock.json
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - name: Prepare Hermes
         run: |
           pipx install uv
           cd hermes && uv sync --frozen && uv pip install pytest pytest-asyncio
       - name: Lint
-        working-directory: eyeline
+        working-directory: pinchlight
         run: uvx ruff check . && uvx ruff format --check .
       - name: Validate for the plugin catalog
         env:
           HERMES_HOME: ${{ runner.temp }}/home
         run: |
           mkdir -p "$HERMES_HOME"
-          hermes/.venv/bin/hermes plugins manifest eyeline --check
-          hermes/.venv/bin/hermes plugins validate eyeline --install-deps --require-sdk
+          hermes/.venv/bin/hermes plugins manifest pinchlight --check
+          hermes/.venv/bin/hermes plugins validate pinchlight --install-deps --require-sdk
       - name: Fast tests
-        working-directory: eyeline
+        working-directory: pinchlight
         run: PYTHONPATH="$HERMES_SRC" "$HERMES_SRC/.venv/bin/python" -m pytest -q tests --ignore tests/test_gateway.py
       - name: Gateway tests
-        working-directory: eyeline
+        working-directory: pinchlight
         run: scripts/test-gateway.sh
       - name: Browser tests
         if: matrix.browser
-        working-directory: eyeline
+        working-directory: pinchlight
         run: |
           (cd web && npm ci && npx playwright install --with-deps --only-shell chromium)
           # Two runs, so a small CI machine is not overloaded.

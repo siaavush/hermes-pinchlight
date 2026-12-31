@@ -1,23 +1,23 @@
-name: eyeline
-label: Eyeline
+name: pinchlight
+label: Pinchlight
 kind: platform
 version: 0.1.0
 description: "Talk to your own Hermes agent through Meta Ray-Ban Display glasses: ask by voice, let it look through the camera, and hear and read the answer. Unofficial."
 author: siaavush
 license: Apache-2.0
-homepage: https://github.com/siaavush/hermes-eyeline
+homepage: https://github.com/siaavush/hermes-pinchlight
 requires_hermes: ">=1.1.1"
 python_dependencies:
   - "aiohttp>=3.11,<4"
 optional_env:
-  - name: EYELINE_TOKEN
-    description: "Secret in the private link for the glasses. `hermes eyeline setup` creates it."
+  - name: PINCHLIGHT_TOKEN
+    description: "Secret in the private link for the glasses. `hermes pinchlight setup` creates it."
     password: true
-  - name: EYELINE_ALLOWED_USERS
-    description: "Must include `wearer` when GATEWAY_ALLOWED_USERS is set. `hermes eyeline setup` sets it."
+  - name: PINCHLIGHT_ALLOWED_USERS
+    description: "Must include `wearer` when GATEWAY_ALLOWED_USERS is set. `hermes pinchlight setup` sets it."
     password: false
-  - name: EYELINE_HOME_CHANNEL
-    description: "Where scheduled jobs deliver: `wearer`. `hermes eyeline setup` sets it."
+  - name: PINCHLIGHT_HOME_CHANNEL
+    description: "Where scheduled jobs deliver: `wearer`. `hermes pinchlight setup` sets it."
     password: false
 config_schema:
   public_url: {type: str, default: "", label: "Public address", description: "The https:// address of your tunnel or proxy, used to print the private link"}
@@ -29,11 +29,11 @@ config_schema:
   languages: {type: str, default: "", label: "Languages you speak", description: "Codes such as `en, fa`. Drops one- and two-word phrases heard in another language, usually noise. Empty keeps everything"}
   image_days: {type: float, default: 7, label: "Keep shown images for", description: "Days to keep copies of images Hermes showed on the glasses"}
 provides_tools:
-  - eyeline_capture_photo
-  - eyeline_confirm
-  - eyeline_get_location
-  - eyeline_record_clip
-  - eyeline_show_card
+  - pinchlight_capture_photo
+  - pinchlight_confirm
+  - pinchlight_get_location
+  - pinchlight_record_clip
+  - pinchlight_show_card
 provides_hooks:
   - on_human_input_request
   - on_stream_delta

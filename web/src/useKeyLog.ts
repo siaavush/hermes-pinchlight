@@ -1,6 +1,6 @@
 import {useCallback, useState} from 'react';
 
-const STORAGE_KEY = 'eyeline-keys';
+const STORAGE_KEY = 'pinchlight-keys';
 
 /** `?keys=1` turns on an on-screen log of raw key events (for checking what the glasses send); `?keys=0` turns it off. */
 function enabled() {

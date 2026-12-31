@@ -4,9 +4,9 @@ import aiohttp
 import pytest
 from aiohttp.test_utils import TestClient, TestServer
 
-from eyeline.media import ImageStore
-from eyeline.server import COOKIE_NAME, MAX_RECORDING_BYTES, Server, cookie_value
 from helpers import Rig
+from pinchlight.media import ImageStore
+from pinchlight.server import COOKIE_NAME, MAX_RECORDING_BYTES, Server, cookie_value
 
 TOKEN = "t" * 40
 
@@ -18,7 +18,7 @@ async def site(tmp_path):
     (static / ".well-known").mkdir()
     (static / "index.html").write_text("<p>app</p>")
     (static / "assets" / "a.js").write_text("1")
-    (static / ".well-known" / "eyeline.svg").write_text("<svg/>")
+    (static / ".well-known" / "pinchlight.svg").write_text("<svg/>")
     (tmp_path / "secret.txt").write_text("secret")
     rig = Rig(tmp_path)
     server = Server(
@@ -51,7 +51,7 @@ async def test_everything_private_needs_sign_in(site):
     assert (await site.get("/", headers={"Authorization": "Bearer nope"})).status == 401
     page = await site.get("/", headers={"Accept": "text/html"})
     assert page.status == 401 and "/login.js" in await page.text()
-    for path in ("/healthz", "/login.js", "/.well-known/eyeline.svg"):
+    for path in ("/healthz", "/login.js", "/.well-known/pinchlight.svg"):
         assert (await site.get(path)).status == 200, path
 
 

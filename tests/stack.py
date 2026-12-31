@@ -1,4 +1,4 @@
-"""Runs Eyeline inside a real Hermes gateway with a scripted model and offline speech.
+"""Runs Pinchlight inside a real Hermes gateway with a scripted model and offline speech.
 
 Uses a throwaway HERMES_HOME, so your own Hermes is never touched. Needs a prepared Hermes source checkout:
 
@@ -54,7 +54,7 @@ from hermes_sdk import Plugin
 plugin = Plugin()
 
 
-@plugin.tool(default_platforms=("eyeline",))
+@plugin.tool(default_platforms=("pinchlight",))
 def ha_light_state(room: str) -> str:
     """Get the state of a light."""
     time.sleep(1.5)
@@ -85,12 +85,12 @@ def reply(record: dict) -> object:
         return Text(found.group(1), chunk_chars=100_000)
     if re.search(r"look around", asked, re.I):
         if not results:
-            return ToolCall("eyeline_capture_photo", {"reason": "to see"})
+            return ToolCall("pinchlight_capture_photo", {"reason": "to see"})
         if len(results) == 1 and (path := re.search(r'"image": ?"([^"]+)"', done)):
             return ToolCall("vision_analyze", {"image_url": path.group(1), "question": "What is this?"})
         return Text("I see your photo." if has_image else f"No image: {done}")
     if re.search(r"where am i", asked, re.I):
-        return Text(f"Here: {done}") if results else ToolCall("eyeline_get_location")
+        return Text(f"Here: {done}") if results else ToolCall("pinchlight_get_location")
     if re.search(r"which day", asked, re.I):
         if results:
             return Text("Booked for Friday." if "Friday" in done else f"Got: {done}")
@@ -100,7 +100,7 @@ def reply(record: dict) -> object:
     if re.search(r"delete|approve", asked, re.I):
         if results:
             return Text("Okay, I left it." if re.search("denied|BLOCKED", done) else "Deleted.")
-        return ToolCall("terminal", {"command": "rm -rf /tmp/eyeline-test-notes.txt"})
+        return ToolCall("terminal", {"command": "rm -rf /tmp/pinchlight-test-notes.txt"})
     if found := re.search(r"show me (\S+)", asked, re.I):
         return Text(f"Here it is.\nMEDIA:{found.group(1)}\nAnd a missing one.\nMEDIA:/etc/hosts.png")
     if re.search(r"slow", asked, re.I):
@@ -187,7 +187,7 @@ class Stack:
         path = self.home / "config.yaml"
         path.write_text(
             path.read_text().replace("model:\n", "model:\n  supports_vision: true\n", 1)
-            + "plugins:\n  enabled: [eyeline, home]\n  entries:\n    eyeline:\n      settings: "
+            + "plugins:\n  enabled: [pinchlight, home]\n  entries:\n    pinchlight:\n      settings: "
             + config({"port": port, "idle_reset_minutes": idle_minutes})
             + "\ntts:\n  provider: openai\n  openai: "
             + config(
@@ -203,7 +203,7 @@ class Stack:
         )
         shutil.copytree(
             ROOT,
-            self.home / "plugins/eyeline",
+            self.home / "plugins/pinchlight",
             ignore=shutil.ignore_patterns(".git", "web", "tests", "__pycache__", ".*_cache"),
         )
         home_plugin = self.home / "plugins/home"
@@ -226,8 +226,8 @@ class Stack:
             **(env or {}),
         }
         self.process: subprocess.Popen[bytes] | None = None
-        self.hermes("eyeline", "setup", "--url", "https://glasses.example.com")
-        link = self.hermes("eyeline", "link").strip().splitlines()[-1]
+        self.hermes("pinchlight", "setup", "--url", "https://glasses.example.com")
+        link = self.hermes("pinchlight", "link").strip().splitlines()[-1]
         self.token = link.partition("#k=")[2]
 
     def hermes(self, *args: str) -> str:
@@ -300,7 +300,7 @@ def main() -> None:
     options.add_argument("--info", type=Path, help="Write the address, token and folders here once ready")
     args = options.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
-    with tempfile.TemporaryDirectory(prefix="eyeline-") as folder:
+    with tempfile.TemporaryDirectory(prefix="pinchlight-") as folder:
         stack = Stack(Path(folder), args.port, args.idle_minutes)
         try:
             stack.start()

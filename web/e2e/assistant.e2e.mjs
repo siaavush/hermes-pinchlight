@@ -322,7 +322,7 @@ try {
 
     await step('approval card works', async () => {
       await pinch('approve deleting the old files');
-      await page.getByText('rm -rf /tmp/eyeline-test-notes.txt').waitFor({timeout: 10_000});
+      await page.getByText('rm -rf /tmp/pinchlight-test-notes.txt').waitFor({timeout: 10_000});
       await button('Approve').click();
       await page.getByText('Deleted.').waitFor({timeout: 10_000});
     });

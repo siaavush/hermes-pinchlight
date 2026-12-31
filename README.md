@@ -1,34 +1,34 @@
-# Eyeline
+# Pinchlight
 
-![Eyeline](docs/media/banner.png)
+![Pinchlight](docs/media/banner.png)
 
 Talk to your own [Hermes Agent](https://github.com/NousResearch/hermes-agent) through Meta Ray-Ban Display glasses.
 
 Pinch and ask. Hermes answers on the display and reads the answer aloud. It can look through the camera, check where you are, and ask you before it runs something risky.
 
-> **Unofficial.** Eyeline is an independent project. It is not affiliated with or endorsed by Nous Research, Meta or EssilorLuxottica.
+> **Unofficial.** Pinchlight is an independent project. It is not affiliated with or endorsed by Nous Research, Meta or EssilorLuxottica.
 
 ## Before you install
 
-Eyeline connects a camera, a microphone and your agent to the internet. This is what it does:
+Pinchlight connects a camera, a microphone and your agent to the internet. This is what it does:
 
 | | |
 |---|---|
-| **The link is a key** | Anyone with your private link can use your agent as you. They can read what it can read, run its tools and approve its actions. Keep the link secret. `hermes eyeline setup --new-token` replaces it. |
+| **The link is a key** | Anyone with your private link can use your agent as you. They can read what it can read, run its tools and approve its actions. Keep the link secret. `hermes pinchlight setup --new-token` replaces it. |
 | **Listener** | While the gateway runs, a web server listens on `127.0.0.1:8660`. |
 | **Public address** | The glasses need an HTTPS address, so you make that listener reachable with a tunnel or proxy of your choice. That provider can see the traffic it decrypts. |
 | **Camera** | During a request you started, Hermes can take a photo or a clip of up to 8 seconds without asking again. Scheduled jobs and other chats must get your Yes on the glasses first. |
 | **Location** | The same rules as the camera. |
-| **Microphone** | Off until you pinch. The recording goes to the speech-to-text provider set in Hermes and is then deleted from Eyeline's folder. |
+| **Microphone** | Off until you pinch. The recording goes to the speech-to-text provider set in Hermes and is then deleted from Pinchlight's folder. |
 | **Speech** | Answers go to the text-to-speech provider set in Hermes. If that is a cloud service, it receives the text. |
-| **Photos** | Your photos go to the AI model you use in Hermes. Hermes keeps received photos in its media cache under its own rules. Eyeline keeps copies of images Hermes *shows you* for 7 days. |
+| **Photos** | Your photos go to the AI model you use in Hermes. Hermes keeps received photos in its media cache under its own rules. Pinchlight keeps copies of images Hermes *shows you* for 7 days. |
 | **Stored on disk** | The link's secret, in Hermes's secret store. The current conversation's ID. Your conversations are stored by Hermes, like any other chat. |
 
-Eyeline has no telemetry, does not update itself, runs no shell commands, and makes no network calls of its own.
+Pinchlight has no telemetry, does not update itself, runs no shell commands, and makes no network calls of its own.
 
-**People around you:** tell them when you use the camera or microphone, never cover the recording light, and do not use Eyeline to film people secretly or to identify them. Meta's [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy/) applies to you too.
+**People around you:** tell them when you use the camera or microphone, never cover the recording light, and do not use Pinchlight to film people secretly or to identify them. Meta's [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy/) applies to you too.
 
-The Eyeline authors receive none of your data. [PRIVACY.md](PRIVACY.md) says where it goes and how to delete it.
+The Pinchlight authors receive none of your data. [PRIVACY.md](PRIVACY.md) says where it goes and how to delete it.
 
 One risk to know about: if something Hermes reads during your request (an email, a web page) contains hidden instructions, it could try to use the camera or your location. Use a careful model, and keep Hermes's approvals on.
 
@@ -46,8 +46,8 @@ One risk to know about: if something Hermes reads during your request (an email,
 1. Install the plugin and create your link:
 
    ```bash
-   hermes plugins install siaavush/hermes-eyeline --enable
-   hermes eyeline setup --url https://glasses.example.com
+   hermes plugins install siaavush/hermes-pinchlight --enable
+   hermes pinchlight setup --url https://glasses.example.com
    hermes gateway restart
    ```
 
@@ -57,11 +57,11 @@ One risk to know about: if something Hermes reads during your request (an email,
    - **Tailscale Funnel:** `tailscale funnel 8660`
    - **Caddy:** `glasses.example.com { reverse_proxy 127.0.0.1:8660 }`
 
-   Do not add a login page such as Cloudflare Access in front. The glasses cannot get past it, and Eyeline has its own sign-in.
+   Do not add a login page such as Cloudflare Access in front. The glasses cannot get past it, and Pinchlight has its own sign-in.
 
 3. Check it: `curl https://glasses.example.com/healthz` prints `{"ok": true}`.
 
-4. Run `hermes eyeline link` and send the link to your phone. In the Meta AI app, go to **App Settings → Apps → Web Apps → Connect Web App**, paste it and save. Then open **Eyeline** on the glasses.
+4. Run `hermes pinchlight link` and send the link to your phone. In the Meta AI app, go to **App Settings → Apps → Web Apps → Connect Web App**, paste it and save. Then open **Pinchlight** on the glasses.
 
 ## Use it
 
@@ -71,20 +71,20 @@ One risk to know about: if something Hermes reads during your request (an email,
 - **Swipe left or right** to look through earlier questions and answers.
 - "What is this in front of me", "read this" and "record a video" use the camera right away. "Let me type" opens a keyboard. "Read it again" repeats the answer. These shortcuts work in English and Persian; in other languages, just ask.
 
-Scheduled jobs can deliver to the glasses with `--deliver eyeline`. If the app is closed, Hermes is told the message did not arrive.
+Scheduled jobs can deliver to the glasses with `--deliver pinchlight`. If the app is closed, Hermes is told the message did not arrive.
 
 ## Tools for the agent
 
-`eyeline_capture_photo`, `eyeline_record_clip`, `eyeline_get_location`, `eyeline_show_card` and `eyeline_confirm`. They are on for glasses conversations and off elsewhere, unless you turn them on with `hermes tools`.
+`pinchlight_capture_photo`, `pinchlight_record_clip`, `pinchlight_get_location`, `pinchlight_show_card` and `pinchlight_confirm`. They are on for glasses conversations and off elsewhere, unless you turn them on with `hermes tools`.
 
 ## Settings
 
-Under `plugins.entries.eyeline.settings` in `config.yaml`. Restart the gateway after a change.
+Under `plugins.entries.pinchlight.settings` in `config.yaml`. Restart the gateway after a change.
 
 | Setting | Default | |
 |---|---|---|
 | `public_url` | | Your HTTPS address, used to print the link |
-| `host`, `port` | `127.0.0.1`, `8660` | Where Eyeline listens |
+| `host`, `port` | `127.0.0.1`, `8660` | Where Pinchlight listens |
 | `idle_reset_minutes` | `30` | Silence before a new conversation. `0` turns it off |
 | `cue_after_seconds` | `3` | Wait before "One moment, checking email." `0` turns it off |
 | `stream_speech` | `true` | Play speech while it is being made. Turn it off if it stutters on your glasses |
@@ -99,12 +99,12 @@ Under `plugins.entries.eyeline.settings` in `config.yaml`. Restart the gateway a
 - The tone carries over between groups only with ElevenLabs (not its Eleven v3 models) and a Hermes newer than 1.1.2. Otherwise it can shift a little.
 - Hermes listens for English unless told otherwise. If you speak another language or several, set `stt.language` to `""` so your speech-to-text provider detects it.
 - With Hermes 1.1.2 or older, or a speech-to-text provider that does not report the language, `languages` can only compare alphabets, so it cannot tell English from Spanish.
-- `hermes send --to eyeline` does not work, because only the running gateway is connected to the glasses.
-- The Hermes plugin SDK is in beta. A Hermes update may need an Eyeline update.
+- `hermes send --to pinchlight` does not work, because only the running gateway is connected to the glasses.
+- The Hermes plugin SDK is in beta. A Hermes update may need an Pinchlight update.
 
 ## Remove it
 
-`hermes plugins remove eyeline`, then remove the app in the Meta AI app and close your tunnel.
+`hermes plugins remove pinchlight`, then remove the app in the Meta AI app and close your tunnel.
 
 ## Development
 

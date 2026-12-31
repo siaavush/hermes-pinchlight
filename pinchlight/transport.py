@@ -37,7 +37,7 @@ from .speech import Speech
 
 logger = logging.getLogger(__name__)
 
-PLATFORM = "eyeline"
+PLATFORM = "pinchlight"
 # The private link belongs to one person, so the channel has exactly one user and one chat.
 WEARER = "wearer"
 DEFAULT_HOST = "127.0.0.1"
@@ -53,8 +53,8 @@ _REASON = re.compile(r"^Why it was flagged:\s*(.+)$", re.M)
 # What Hermes wraps around the result of a scheduled job.
 _JOB = re.compile(r"Cronjob Response: (.+)\n\(job_id: .*\)\n-+\n\n(.*?)(?:\n\nTo stop or manage this job, .*)?", re.S)
 
-# Set while Hermes handles a command Eyeline sent, so its confirmation is not shown as an answer.
-_in_command: ContextVar[bool] = ContextVar("eyeline_in_command", default=False)
+# Set while Hermes handles a command Pinchlight sent, so its confirmation is not shown as an answer.
+_in_command: ContextVar[bool] = ContextVar("pinchlight_in_command", default=False)
 
 
 def describe_approval(text: str) -> tuple[str, str]:
@@ -83,7 +83,7 @@ def spoken_languages(languages: object) -> SpokenLanguages:
     try:
         return SpokenLanguages.parse(str(languages or ""))
     except ValueError as exc:
-        logger.warning("Eyeline: the languages setting is ignored, %s", exc)
+        logger.warning("Pinchlight: the languages setting is ignored, %s", exc)
         return SpokenLanguages()
 
 
@@ -125,7 +125,7 @@ class Transport:
         port = int(number(self._settings.extra.get("port"), DEFAULT_PORT, 0, 65_535))
         try:
             self._server = Server(
-                token=self._services.secrets.get("EYELINE_TOKEN") or "",
+                token=self._services.secrets.get("PINCHLIGHT_TOKEN") or "",
                 static=STATIC,
                 hub=self.hub,
                 conversation=self.conversation,
@@ -134,14 +134,14 @@ class Transport:
             )
             await self._server.start(host, port)
         except (OSError, ValueError) as exc:
-            logger.error("Eyeline could not start on %s:%s: %s", host, port, exc)
+            logger.error("Pinchlight could not start on %s:%s: %s", host, port, exc)
             await self.disconnect()
             return False
         self._dispatch = dispatch
         self._loop = asyncio.get_running_loop()
         self._ticker = asyncio.create_task(self._tick())
         self._live[self._profile] = self
-        logger.info("Eyeline is listening on http://%s:%s", host, port)
+        logger.info("Pinchlight is listening on http://%s:%s", host, port)
         return True
 
     async def disconnect(self) -> None:
@@ -156,7 +156,7 @@ class Transport:
             await server.stop()
 
     async def get_chat_info(self, chat_id: str) -> ChatInfo:
-        return ChatInfo("Eyeline", "dm")
+        return ChatInfo("Pinchlight", "dm")
 
     async def send(self, message: Outbound) -> Receipt:
         done = Receipt(True, message_id=conversation.new_id())
@@ -190,7 +190,7 @@ class Transport:
                 self.conversation.on_final(message.text)
             else:
                 # Progress and tips. The display already shows live text and what Hermes is doing.
-                logger.debug("Eyeline: not shown: %.80s", message.text)
+                logger.debug("Pinchlight: not shown: %.80s", message.text)
             return done
         if message.interim:
             return done
@@ -198,7 +198,7 @@ class Transport:
 
     async def _send_media(self, message: Outbound, media: Media, ours: bool, done: Receipt) -> Receipt:
         if media.kind == "voice" and ours:
-            return done  # Eyeline already reads answers aloud.
+            return done  # Pinchlight already reads answers aloud.
         if media.kind not in ("image", "image_url", "animation_url"):
             return Receipt(False, error=f"The glasses cannot show a {media.kind}", permanent=True)
         try:
@@ -207,7 +207,7 @@ class Transport:
                 source = await asyncio.to_thread(self._services.media.cache, "image", source)
             image_id = await asyncio.to_thread(self.images.add, source)
         except Exception as exc:
-            logger.warning("Eyeline: could not load an image: %s", exc)
+            logger.warning("Pinchlight: could not load an image: %s", exc)
             image_id = None
         if image_id is None:
             return Receipt(False, error="The image could not be shown", permanent=True)
@@ -259,13 +259,13 @@ class Transport:
 
     async def _pass_on(self, session: str, message_id: str, text: str, media: tuple[Attachment, ...] = ()) -> None:
         if self._dispatch is None:
-            raise RuntimeError("Eyeline is not connected to Hermes")
+            raise RuntimeError("Pinchlight is not connected to Hermes")
         await self._dispatch(
             Inbound(
                 chat_id=WEARER,
                 user_id=WEARER,
                 user_name="Wearer",
-                chat_name="Eyeline",
+                chat_name="Pinchlight",
                 text=text,
                 message_id=message_id,
                 thread_id=session,
@@ -288,13 +288,13 @@ class Transport:
     def request(self, kind: str, args: Message, timeout: float, interrupted: Callable[[], bool]) -> object:
         """Ask the glasses for something from a tool's thread."""
         if self._loop is None:
-            raise GlassesError("Eyeline is not running.")
+            raise GlassesError("Pinchlight is not running.")
         waiting = asyncio.run_coroutine_threadsafe(self.hub.request(kind, args, timeout), self._loop)
         while True:
             try:
                 return waiting.result(0.25)
             except FutureCancelledError:
-                raise GlassesError("Eyeline is shutting down.") from None
+                raise GlassesError("Pinchlight is shutting down.") from None
             except TimeoutError:
                 if interrupted():
                     waiting.cancel()

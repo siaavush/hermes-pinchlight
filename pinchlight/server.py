@@ -20,14 +20,14 @@ from .speech import Speech
 
 logger = logging.getLogger(__name__)
 
-COOKIE_NAME = "eyeline_session"
+COOKIE_NAME = "pinchlight_session"
 MIN_TOKEN_CHARS = 32
 MAX_RECORDING_BYTES = 10 * 1024 * 1024
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 YEAR_SECONDS = 60 * 60 * 24 * 365
 
 # The glasses launcher reads the app's name and icon without signing in.
-PUBLIC_FILES = frozenset({"/.well-known/meta-wearables-manifest.json", "/.well-known/eyeline.svg"})
+PUBLIC_FILES = frozenset({"/.well-known/meta-wearables-manifest.json", "/.well-known/pinchlight.svg"})
 FILE_TYPES = {
     ".html": "text/html; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
@@ -50,9 +50,9 @@ SECURITY_HEADERS = {
 # With a /#k=TOKEN link the token stays in the browser: it never reaches a request line or a proxy log.
 LOGIN_PAGE = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Eyeline</title></head>'
+    '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pinchlight</title></head>'
     '<body style="background:#000;color:#fff;font:16px system-ui;padding:24px">'
-    '<p id="m">Open this app with your private link. Run "hermes eyeline link" to see it.</p>'
+    '<p id="m">Open this app with your private link. Run "hermes pinchlight link" to see it.</p>'
     '<script src="/login.js"></script></body></html>'
 )
 LOGIN_SCRIPT = """const key = new URLSearchParams(location.hash.slice(1)).get('k');
@@ -61,7 +61,7 @@ if (key) {
   const show = text => { document.getElementById('m').textContent = text; };
   fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})})
     .then(response => (response.ok ? location.reload() : show('This link is not valid.')))
-    .catch(() => show('Could not reach Eyeline.'));
+    .catch(() => show('Could not reach Pinchlight.'));
 }
 """
 
@@ -73,7 +73,7 @@ def same_text(left: str, right: str) -> bool:
 
 
 def cookie_value(token: str) -> str:
-    return hashlib.sha256(f"eyeline:{token}".encode()).hexdigest()
+    return hashlib.sha256(f"pinchlight:{token}".encode()).hexdigest()
 
 
 def same_origin(request: web.Request) -> bool:
@@ -141,7 +141,7 @@ class Server:
         keepalive: float = KEEPALIVE_SECONDS,
     ) -> None:
         if len(token) < MIN_TOKEN_CHARS:
-            raise ValueError(f"EYELINE_TOKEN must be at least {MIN_TOKEN_CHARS} characters")
+            raise ValueError(f"PINCHLIGHT_TOKEN must be at least {MIN_TOKEN_CHARS} characters")
         self._token = token
         self._cookie = cookie_value(token)
         self._static = static.resolve()
@@ -196,7 +196,7 @@ class Server:
         except web.HTTPException as exc:
             response = error(exc.status, exc.reason)
         except Exception:
-            logger.exception("Eyeline: request failed: %s", request.path)
+            logger.exception("Pinchlight: request failed: %s", request.path)
             response = error(500, "Something went wrong.")
         if not response.prepared:
             response.headers.update(SECURITY_HEADERS)
@@ -250,7 +250,7 @@ class Server:
         def clean(value: object, limit: int) -> str:
             return re.sub(r"[^\x20-\x7e]", " ", str(value or ""))[:limit]
 
-        logger.info("Eyeline app: %s %s", clean(body.get("event"), 40), clean(body.get("detail"), 300))
+        logger.info("Pinchlight app: %s %s", clean(body.get("event"), 40), clean(body.get("detail"), 300))
         return web.Response(status=204)
 
     async def _transcribe(self, request: web.Request) -> web.Response:
@@ -258,7 +258,7 @@ class Server:
         try:
             text = await self._speech.transcribe(audio, request.headers.get("Content-Type", ""))
         except Exception:
-            logger.exception("Eyeline: speech recognition failed")
+            logger.exception("Pinchlight: speech recognition failed")
             return error(502, "Speech recognition failed. Check Hermes's stt settings.")
         return web.json_response({"text": text}, headers={"Cache-Control": "no-store"})
 
@@ -266,7 +266,7 @@ class Server:
         try:
             clip = await self._speech.audio(request.match_info["id"])
         except Exception:
-            logger.exception("Eyeline: speech synthesis failed")
+            logger.exception("Pinchlight: speech synthesis failed")
             return error(502, "Speech synthesis failed. Check Hermes's tts settings.")
         if clip is None:
             return error(404, "Not found")
@@ -284,7 +284,7 @@ class Server:
                 pass  # The wearer moved on. Closing the stream also stops the speech provider.
             except Exception:
                 # Too late for an error status; the app plays what it got and goes on.
-                logger.exception("Eyeline: speech stopped partway")
+                logger.exception("Pinchlight: speech stopped partway")
         return response
 
     async def _media(self, request: web.Request) -> web.Response:
@@ -358,7 +358,7 @@ class Server:
             try:
                 await work
             except Exception:
-                logger.exception("Eyeline: could not handle a message from the glasses")
+                logger.exception("Pinchlight: could not handle a message from the glasses")
                 self._hub.send({"type": "error", "message": "Something went wrong. Try again."})
 
         task = asyncio.create_task(run())

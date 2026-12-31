@@ -74,7 +74,7 @@ class Hub:
 
     def close(self) -> None:
         socket, self._socket = self._socket, None
-        self._fail_pending("Eyeline is shutting down.")
+        self._fail_pending("Pinchlight is shutting down.")
         if socket is not None:
             socket.close(1001, "Shutting down")
 
@@ -94,7 +94,7 @@ class Hub:
         """Ask the glasses for something and wait for the answer. Never replayed on another connection."""
         socket = self._socket
         if socket is None:
-            raise GlassesError("The glasses app is not open. Ask the wearer to open Eyeline on the glasses.")
+            raise GlassesError("The glasses app is not open. Ask the wearer to open Pinchlight on the glasses.")
         request_id = str(uuid.uuid4())
         answer: asyncio.Future[object] = asyncio.get_running_loop().create_future()
         self._pending[request_id] = answer

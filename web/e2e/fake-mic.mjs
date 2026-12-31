@@ -29,7 +29,7 @@ const wav = resolve('.wearables-test/speech.wav');
 speechWav(wav);
 
 /** The address, token and folders `tests/stack.py --info` wrote. */
-export const stack = JSON.parse(readFileSync(process.env.STACK_INFO ?? '/tmp/eyeline-stack.json', 'utf8'));
+export const stack = JSON.parse(readFileSync(process.env.STACK_INFO ?? '/tmp/pinchlight-stack.json', 'utf8'));
 
 /** Signs in with the private link and opens Chromium with a fake camera and a microphone that loops 1 s of tone and 2.5 s of silence. */
 export async function openApp() {
