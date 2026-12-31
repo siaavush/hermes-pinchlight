@@ -10,10 +10,10 @@ test('upright display looking ahead is the neutral direction', () => {
   near(head.pitch, 0);
 });
 
-test('turning the head left moves the pupils left; looking up moves them up', () => {
-  const left = headDirection({ alpha: 30, beta: 90, gamma: 0 });
-  near(left.yaw, -30);
-  assert.ok(gazeFrom(left.yaw, 0).x < 0);
+test('turning the head right on the glasses moves the eyes right; looking up moves them up', () => {
+  const right = headDirection({ alpha: 30, beta: 90, gamma: 0 });
+  near(right.yaw, -30);
+  assert.ok(gazeFrom(right.yaw, 0).x > 0);
 
   const up = headDirection({ alpha: 0, beta: 110, gamma: 0 });
   near(up.pitch, 20);
@@ -21,5 +21,5 @@ test('turning the head left moves the pupils left; looking up moves them up', ()
 });
 
 test('gaze is clamped to the eye', () => {
-  assert.deepEqual(gazeFrom(90, -90), { x: 1, y: 1 });
+  assert.deepEqual(gazeFrom(-90, -90), { x: 1, y: 1 });
 });

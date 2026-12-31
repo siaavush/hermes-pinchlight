@@ -23391,9 +23391,12 @@ function headDirection({ alpha, beta, gamma }) {
 		pitch: Math.asin(Math.max(-1, Math.min(1, up))) / RAD
 	};
 }
-/** Eye offset in [-1, 1]: x right on screen, y down on screen. */
+/**
+* Eye offset in [-1, 1]: x right on screen, y down on screen. By the web standard a right turn raises the yaw,
+* but on Meta Ray-Ban Display it lowers it, so x is reversed. Checked by wearing them.
+*/
 var gazeFrom = (dYaw, dPitch) => ({
-	x: clamp(dYaw / RANGE_DEG),
+	x: clamp(-dYaw / RANGE_DEG),
 	y: clamp(-dPitch / RANGE_DEG)
 });
 function startHeadGaze(onGaze) {

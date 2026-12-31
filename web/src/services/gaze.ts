@@ -23,8 +23,11 @@ export function headDirection({alpha, beta, gamma}: Orientation) {
   return {yaw: Math.atan2(east, north) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, up))) / RAD};
 }
 
-/** Eye offset in [-1, 1]: x right on screen, y down on screen. */
-export const gazeFrom = (dYaw: number, dPitch: number): Gaze => ({x: clamp(dYaw / RANGE_DEG), y: clamp(-dPitch / RANGE_DEG)});
+/**
+ * Eye offset in [-1, 1]: x right on screen, y down on screen. By the web standard a right turn raises the yaw,
+ * but on Meta Ray-Ban Display it lowers it, so x is reversed. Checked by wearing them.
+ */
+export const gazeFrom = (dYaw: number, dPitch: number): Gaze => ({x: clamp(-dYaw / RANGE_DEG), y: clamp(-dPitch / RANGE_DEG)});
 
 type SensorOwner = {prototype: unknown; requestPermission?: () => Promise<string>};
 
