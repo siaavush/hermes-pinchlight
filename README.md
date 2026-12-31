@@ -66,7 +66,13 @@ Apart from turning on Developer Mode, you only need the Meta AI app for step 4, 
 
    It must pass WebSockets, and either keep the `Host` header or set `X-Forwarded-Host`. Do not put a login page such as Cloudflare Access in front: the glasses cannot get past it, and Pinchlight has its own sign-in.
 
-3. **Check it.** `curl https://glasses.example.com/healthz` prints `{"ok": true}`.
+3. **Check it.** This tests your address, live connections and speech settings, and says how to fix what is wrong:
+
+   ```bash
+   hermes pinchlight doctor
+   ```
+
+   Add `--speech` to also say and hear one sentence. Paid speech providers charge for it.
 
 4. **Add it to your glasses.** Run `hermes pinchlight link` and send the link to your phone. In the Meta AI app, go to **App Settings → Apps → Web Apps → Connect Web App**, paste it and save. Then open **Pinchlight** on the glasses.
 
@@ -85,6 +91,7 @@ Apart from turning on Developer Mode, you only need the Meta AI app for step 4, 
 
 ## Good to know
 
+- Something not working? Run `hermes pinchlight doctor`.
 - The first answer after a gateway restart takes several seconds longer.
 - Hermes listens for English unless told otherwise. For another language, or several, set `stt.language` to `""` so your speech provider detects it.
 - The Hermes plugin SDK is in beta. A Hermes update may need a Pinchlight update.
@@ -105,7 +112,7 @@ More: [settings, agent tools and all known limits](docs/reference.md).
 | **Photos** | Your photos go to the AI model you use in Hermes. Hermes keeps received photos in its media cache under its own rules. Pinchlight keeps copies of images Hermes *shows you* for 7 days. |
 | **Stored on disk** | The link's secret, in Hermes's secret store. The current conversation's ID. Your conversations are stored by Hermes, like any other chat. |
 
-Pinchlight has no telemetry, does not update itself, and makes no network calls of its own. The only other program it runs is `ffmpeg`, if installed, to encode speech.
+Pinchlight has no telemetry, does not update itself, and makes no network calls of its own, except that `hermes pinchlight doctor` opens your own address when you run it. The only other program it runs is `ffmpeg`, if installed, to encode speech.
 
 **People around you:** tell them when you use the camera or microphone, never cover the recording light, and do not use Pinchlight to film people secretly or to identify them. Meta's [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy/) applies to you too.
 

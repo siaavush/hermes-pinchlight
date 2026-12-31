@@ -9,6 +9,7 @@ from hermes_sdk.commands import CliArgument
 from hermes_sdk.hooks import HumanWaitStarted, StreamDelta, ToolFinished, ToolStarted
 from hermes_sdk.platform import Platform, PlatformSettings, PlatformTraits
 
+from .doctor import examine, local_address
 from .server import MIN_TOKEN_CHARS
 from .tools import add_tools
 from .transport import DEFAULT_HOST, DEFAULT_PORT, PLATFORM, WEARER, Transport
@@ -49,7 +50,7 @@ def _link(services: Services) -> str:
 def _add_commands(plugin: Plugin) -> None:
     @plugin.cli_command("pinchlight", "Set up and connect Meta Ray-Ban Display glasses")
     def overview(ctx: CliContext, args: Mapping[str, object]) -> str:
-        return "Use: hermes pinchlight setup | hermes pinchlight link"
+        return "Use: hermes pinchlight setup | hermes pinchlight doctor | hermes pinchlight link"
 
     @plugin.cli_command(
         "pinchlight setup",
@@ -78,7 +79,8 @@ def _add_commands(plugin: Plugin) -> None:
             f"1. Restart the gateway: hermes gateway restart\n"
             f"2. Point your HTTPS tunnel or proxy at http://127.0.0.1:{port}\n"
             f"3. Add this private link to the glasses:\n\n   {_link(services)}\n\n"
-            f"Anyone with this link can use your agent as you. Keep it secret."
+            f"Anyone with this link can use your agent as you. Keep it secret.\n\n"
+            f"After steps 1 and 2, check everything with: hermes pinchlight doctor"
         )
 
     @plugin.cli_command("pinchlight link", "Show the private link for the glasses")
@@ -86,6 +88,32 @@ def _add_commands(plugin: Plugin) -> None:
         if not _configured(ctx.services):
             return CliResult("Not set up yet. Run: hermes pinchlight setup", 1)
         return CliResult(_link(ctx.services))
+
+    @plugin.cli_command(
+        "pinchlight doctor",
+        "Check the setup and say how to fix what is wrong",
+        arguments=(CliArgument("--speech", "Also say and hear one sentence. Paid providers charge for it", flag=True),),
+    )
+    def doctor(ctx: CliContext, args: Mapping[str, object]) -> CliResult:
+        services = ctx.services
+        tested = bool(args.get("speech"))
+        extra = services.settings
+        problems = examine(
+            services,
+            token=_token(services),
+            public_url=str(extra.get("public_url") or "").rstrip("/"),
+            local=local_address(extra.get("host"), extra.get("port", DEFAULT_PORT)),
+            speech=tested,
+            show=lambda finding: ctx.echo(str(finding)),
+        )
+        if problems:
+            count = "1 problem" if problems == 1 else f"{problems} problems"
+            return CliResult(f"\n{count} to fix. Then run this again.", 1)
+        more = "" if tested else "To test speech for real, add --speech. "
+        return CliResult(
+            f"\nEverything checked here is ready. {more}Not checked: your Wearables developer account and "
+            f"Developer Mode. The camera and microphone need both."
+        )
 
 
 def declare(plugin: Plugin) -> None:

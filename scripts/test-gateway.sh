@@ -4,7 +4,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
-parts=("answer or recording or sessions or stop" "camera or attached or location or image" "approval or question_from or failure or setup_command")
+parts=("answer or recording or sessions or stop" "camera or attached or location or image" "approval or question_from or failure or doctor or setup_command")
 pids=()
 for i in "${!parts[@]}"; do
   "$HERMES_SRC/.venv/bin/python" -m pytest -q tests/test_gateway.py -k "${parts[$i]}" --basetemp="$out/$i" >"$out/$i.log" 2>&1 &

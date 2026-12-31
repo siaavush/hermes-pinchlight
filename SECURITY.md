@@ -15,7 +15,7 @@ Use **Security → Report a vulnerability** on this repository. Please do not op
 - **One helper program:** `ffmpeg`, if installed, turns speech from Hermes into MP3. It gets fixed arguments and only audio, never text.
 - **Local by default:** the server listens on `127.0.0.1`.
 
-Reachable without signing in: `/healthz`, the sign-in page and its script, and the app's name and icon.
+Reachable without signing in: `/healthz`, the sign-in page and its script, the app's name and icon, and `/ws/check`. `hermes pinchlight doctor` uses that last one to confirm that your address reaches your gateway. It answers a one-time challenge and never sends or reveals the secret.
 
 ## What it does not protect against
 

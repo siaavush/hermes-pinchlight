@@ -25,6 +25,7 @@ MIN_TOKEN_CHARS = 32
 MAX_RECORDING_BYTES = 10 * 1024 * 1024
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 YEAR_SECONDS = 60 * 60 * 24 * 365
+CHECK_PATH = "/ws/check"
 
 # The glasses launcher reads the app's name and icon without signing in.
 PUBLIC_FILES = frozenset({"/.well-known/meta-wearables-manifest.json", "/.well-known/pinchlight.svg"})
@@ -74,6 +75,11 @@ def same_text(left: str, right: str) -> bool:
 
 def cookie_value(token: str) -> str:
     return hashlib.sha256(f"pinchlight:{token}".encode()).hexdigest()
+
+
+def check_proof(token: str, nonce: str) -> str:
+    """Shows that this gateway has the secret, without revealing it."""
+    return hmac.new(token.encode(), f"pinchlight-check:{nonce}".encode(), hashlib.sha256).hexdigest()
 
 
 def same_origin(request: web.Request) -> bool:
@@ -163,6 +169,7 @@ class Server:
         app.router.add_get("/audio/{id}", self._audio)
         app.router.add_get("/media/{id}", self._media)
         app.router.add_get("/ws", self._live)
+        app.router.add_get(CHECK_PATH, self._check)
         app.router.add_get("/{path:.*}", self._file)
         return app
 
@@ -204,9 +211,10 @@ class Server:
 
     async def _admit(self, request: web.Request, handler: Handler) -> web.StreamResponse:
         path = request.path
-        if (request.method not in ("GET", "HEAD") or path == "/ws") and not same_origin(request):
+        if (request.method not in ("GET", "HEAD") or path in ("/ws", CHECK_PATH)) and not same_origin(request):
             return error(403, "Cross-origin request")
-        if path in ("/healthz", "/login.js", "/api/login") or path in PUBLIC_FILES or self._signed_in(request):
+        open_paths = ("/healthz", "/login.js", "/api/login", CHECK_PATH)
+        if path in open_paths or path in PUBLIC_FILES or self._signed_in(request):
             return await handler(request)
         if request.method == "GET" and "text/html" in request.headers.get("Accept", ""):
             return web.Response(
@@ -216,6 +224,18 @@ class Server:
 
     async def _health(self, _request: web.Request) -> web.Response:
         return web.json_response({"ok": True})
+
+    async def _check(self, request: web.Request) -> web.StreamResponse:
+        """For `hermes pinchlight doctor`. Apart from the hub, so it never disturbs the app on the glasses."""
+        nonce = request.query.get("nonce", "")
+        if not re.fullmatch(r"[\w-]{16,64}", nonce, re.ASCII):
+            return error(400, "Bad request")
+        socket = web.WebSocketResponse(timeout=2.0)
+        await socket.prepare(request)
+        with contextlib.suppress(ConnectionError):
+            await socket.send_str(check_proof(self._token, nonce))
+            await socket.close()
+        return socket
 
     async def _login_script(self, _request: web.Request) -> web.Response:
         return web.Response(text=LOGIN_SCRIPT, content_type="text/javascript", headers={"Cache-Control": "no-cache"})

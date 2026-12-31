@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New `hermes pinchlight doctor`: checks the gateway, your public address, live connections, speech and photo support, and says how to fix what is wrong. `--speech` also says and hears one sentence.
+
 ## 0.1.1 (2026-12-31)
 
 - Documentation only: a shorter, clearer README, with settings, limits and development notes moved to `docs/`, and a new banner.

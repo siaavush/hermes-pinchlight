@@ -181,6 +181,19 @@ async def test_failure_is_reported(glasses):
     assert message
 
 
+async def test_doctor_finds_the_missing_address_and_leaves_the_app_alone(stack, glasses):
+    with pytest.raises(RuntimeError) as failed:  # glasses.example.com does not exist
+        await asyncio.to_thread(stack.hermes, "pinchlight", "doctor", "--speech")
+    report = str(failed.value)
+    assert f"✓ The gateway is running Pinchlight on {stack.url}" in report
+    assert "✗ https://glasses.example.com" in report and "1 problem to fix" in report
+    assert "✓ Text-to-speech works (openai)" in report and 'It heard: "what time is it"' in report
+    assert "✓ Your model can see photos" in report
+    assert stack.token not in report
+    await glasses.say("hello")
+    assert (await glasses.next("final"))["text"] == "Hello from mock Hermes."
+
+
 def test_setup_command(stack):
     # Keep this last: Hermes reconnects Pinchlight a while after the secret changes.
     link = stack.hermes("pinchlight", "link").strip()
