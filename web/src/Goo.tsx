@@ -71,7 +71,7 @@ export function Goo({mode, compact, label, onClick, levelSink}: Props) {
         <svg className="goo" viewBox="0 0 200 200" aria-hidden="true">
           <g transform="translate(-3 25) scale(2.1)">
             <g className="goo-body">
-              <g fill="#cedccb">
+              <g fill="#7fe787">
                 {PUFFS.map(([cx, cy, r]) => (
                   <circle key={cx} cx={cx} cy={cy} r={r} />
                 ))}

@@ -23516,7 +23516,7 @@ function Goo({ mode, compact, label, onClick, levelSink }) {
 					children: /* @__PURE__ */ import_jsx_runtime.jsxs("g", {
 						className: "goo-body",
 						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-							fill: "#cedccb",
+							fill: "#7fe787",
 							children: [PUFFS.map(([cx, cy, r]) => /* @__PURE__ */ import_jsx_runtime.jsx("circle", {
 								cx,
 								cy,
