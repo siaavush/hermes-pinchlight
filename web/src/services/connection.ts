@@ -1,4 +1,5 @@
-export type SpeechClip = {audio: string; sentence?: string; start?: number};
+/** `parts` holds where each sentence begins when a clip has several. */
+export type SpeechClip = {audio: string; sentence?: string; start?: number; parts?: number[]};
 export type Turn = {question: string; answer: string};
 export const MEDIA_TAG = /MEDIA:(\S+)/g;
 
@@ -10,7 +11,7 @@ export type ServerMessage =
   | {type: 'replay'; id: number; clips: SpeechClip[]}
   | {type: 'status'; phase: 'idle' | 'thinking' | 'tool'; label?: string}
   | {type: 'delta'; text: string}
-  | {type: 'final'; text: string; audio: string | null; sentence?: string; start?: number; repeat?: boolean}
+  | {type: 'final'; text: string; audio: string | null; sentence?: string; start?: number; parts?: number[]; repeat?: boolean}
   | {type: 'error'; message: string}
   | {type: 'approval'; description: string; command: string; choices: string[]}
   | {type: 'request'; id: string; kind: 'photo' | 'clip' | 'location' | 'card' | 'confirm'; args: Record<string, any>}

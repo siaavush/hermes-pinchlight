@@ -14,12 +14,22 @@ const watch = target => {
 watch(page);
 await context.addInitScript(() => {
   document.modelContext = {registerTool: tool => { window.ask = prompt => tool.execute({prompt}); }};
+  // Every sentence that was highlighted, in order. One clip can hold several.
+  window.spoken = [];
+  const note = () => {
+    const strong = document.querySelector('strong');
+    const clip = window.plays.at(-1);
+    if (!strong || !clip) return;
+    const key = [strong.textContent, strong.previousSibling?.textContent.length ?? 0].join('|');
+    const last = window.spoken.at(-1);
+    if (last?.clip !== clip || last.key !== key) window.spoken.push({clip, key});
+  };
+  addEventListener('DOMContentLoaded', () => new MutationObserver(note).observe(document.body, {childList: true, subtree: true, characterData: true}));
   const NativeAudio = window.Audio;
   window.plays = [];
   window.Audio = class extends NativeAudio {
     constructor(src) {
       super(src);
-      this.playbackRate = 3;
       this.addEventListener('playing', () => {
         if (window.plays.at(-1) !== this) window.plays.push(this);
       });
@@ -51,7 +61,7 @@ const shot = name => page.screenshot({path: `.wearables-test/${name}.png`});
 const playing = async n => {
   await page.waitForFunction(n => {
     const clip = window.plays.at(-1);
-    return window.plays.length === n && clip.currentTime > 0 && !clip.paused && document.querySelector('strong');
+    return window.spoken.length === n && clip.currentTime > 0 && !clip.paused && document.querySelector('strong');
   }, n, {timeout: 12_000});
   assert.equal(await active.count(), 1);
   return active.evaluate(el => ({
@@ -155,7 +165,7 @@ try {
   await englishAnswer.waitFor();
   await page.waitForTimeout(2100); // mock Hermes finishes the live turn
   assert.equal(await active.count(), 0);
-  assert.equal(await page.evaluate(() => window.plays.length), 18);
+  assert.equal(await page.evaluate(() => window.spoken.length), 18);
   await englishAnswer.waitFor();
   await page.keyboard.press('ArrowRight');
   await page.getByText(/Bring sunglasses/).waitFor();

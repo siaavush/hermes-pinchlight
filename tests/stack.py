@@ -17,9 +17,11 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import aiohttp
@@ -128,6 +130,46 @@ def speech_file(path: Path) -> None:
         )
 
 
+class SpeechServer(ThreadingHTTPServer):
+    """Stands in for a cloud speech service. Sends raw audio slowly, as a real one makes it, or a whole file."""
+
+    daemon_threads = True
+
+    def __init__(self, speech: Path) -> None:
+        super().__init__(("127.0.0.1", 0), SpeechHandler)
+        self.speech, self.can_stream, self.requests = speech, True, []
+        threading.Thread(target=self.serve_forever, daemon=True).start()
+
+
+class SpeechHandler(BaseHTTPRequestHandler):
+    server: SpeechServer
+
+    def do_POST(self) -> None:
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        streamed = asked["response_format"] == "pcm"
+        self.server.requests.append((asked["input"], asked["response_format"]))
+        self.send_response(400 if streamed and not self.server.can_stream else 200)
+        self.end_headers()
+        if not streamed:
+            self.wfile.write(self.server.speech.read_bytes())
+        elif self.server.can_stream:
+            with wave.open(str(self.server.speech)) as audio:
+                self.send_pieces(audio.readframes(audio.getnframes()))
+
+    def send_pieces(self, pcm: bytes) -> None:
+        size = len(pcm) // 5
+        try:
+            for start in range(0, len(pcm), size):
+                self.wfile.write(pcm[start : start + size])
+                self.wfile.flush()
+                time.sleep(0.05)
+        except OSError:
+            pass  # The app stopped listening.
+
+    def log_message(self, *_: object) -> None:
+        pass
+
+
 class Stack:
     def __init__(self, folder: Path, port: int, idle_minutes: float = 30, env: dict[str, str] | None = None) -> None:
         self.folder, self.port = folder, port
@@ -138,6 +180,7 @@ class Stack:
         self.model._responder = reply
         self.model.start()
         speech_file(folder / "speech.wav")
+        self.speech = SpeechServer(folder / "speech.wav")
         (folder / "heard.txt").write_text("what time is it")
         write_hermes_home(self.home, self.model.base_url)
         config = json.dumps  # JSON is valid YAML
@@ -146,8 +189,14 @@ class Stack:
             path.read_text().replace("model:\n", "model:\n  supports_vision: true\n", 1)
             + "plugins:\n  enabled: [eyeline, home]\n  entries:\n    eyeline:\n      settings: "
             + config({"port": port, "idle_reset_minutes": idle_minutes})
-            + "\ntts:\n  provider: tone\n  providers:\n    tone: "
-            + config({"type": "command", "command": f"cp {folder}/speech.wav {{output_path}}", "output_format": "wav"})
+            + "\ntts:\n  provider: openai\n  openai: "
+            + config(
+                {
+                    "base_url": f"http://127.0.0.1:{self.speech.server_port}/v1",
+                    "api_key": "test",
+                    "pcm_sample_rate": 16_000,
+                }
+            )
             + "\nstt:\n  provider: note\n  providers:\n    note: "
             + config({"type": "command", "command": f"cp {folder}/heard.txt {{output_path}}"})
             + "\n"
@@ -225,6 +274,9 @@ class Stack:
                 while (message := await live.receive_json())["type"] != "final":
                     if message["type"] == "error":
                         raise RuntimeError(message["message"])
+                    if message["type"] == "request":
+                        # Hermes's startup notice. Like the app, confirm it, or Hermes holds up the question.
+                        await live.send_json({"type": "reply", "id": message["id"], "ok": True, "result": {}})
                 await live.send_json({"type": "reset"})
                 while (await live.receive_json())["type"] != "reset":
                     pass
@@ -237,6 +289,8 @@ class Stack:
             except subprocess.TimeoutExpired:
                 os.killpg(self.process.pid, signal.SIGKILL)
         self.model.stop()
+        self.speech.shutdown()
+        self.speech.server_close()
 
 
 def main() -> None:

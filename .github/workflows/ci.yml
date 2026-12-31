@@ -55,6 +55,7 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: eyeline/web/package-lock.json
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - name: Prepare Hermes
         run: |
           pipx install uv

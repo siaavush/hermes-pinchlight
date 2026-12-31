@@ -31,6 +31,7 @@ One risk to know about: if something Hermes reads during your request (an email,
 - Hermes 1.1.1 or later, with a model set up and the gateway running.
 - Plugins running in-process (`plugins.isolation: in_process`, the default). Hermes does not run chat channels in an isolated host.
 - Speech-to-text and text-to-speech [set up in Hermes](https://hermes-agent.nousresearch.com/docs/user-guide/features/tts).
+- Optional: `ffmpeg`, and a speech provider Hermes can stream from, such as ElevenLabs or OpenAI. Answers then start playing while the speech is still being made.
 - A model that can see images, or a vision model set up in Hermes, for the camera.
 - Meta Ray-Ban Display glasses on software v131 or later. For camera and microphone: a [verified Wearables developer account](https://wearables.developer.meta.com/docs/develop/verification/), your Meta account set as a test account, and Developer Mode on in the Meta AI app.
 
@@ -80,12 +81,16 @@ Under `plugins.entries.eyeline.settings` in `config.yaml`. Restart the gateway a
 | `host`, `port` | `127.0.0.1`, `8660` | Where Eyeline listens |
 | `idle_reset_minutes` | `30` | Silence before a new conversation. `0` turns it off |
 | `cue_after_seconds` | `3` | Wait before "One moment, checking email." `0` turns it off |
+| `stream_speech` | `true` | Play speech while it is being made. Turn it off if it stutters on your glasses |
+| `languages` | | The languages you speak, such as `en, fa`. Drops one- and two-word phrases heard in another alphabet, which are usually noise. Empty keeps everything |
 | `image_days` | `7` | How long to keep images Hermes showed |
 
 ## Known limits
 
 - The first answer after a gateway restart takes several seconds longer, while Hermes loads.
-- Hermes returns finished audio files, so speech starts after a whole sentence is synthesized.
+- Without `ffmpeg` or a provider that can stream, speech starts only after a whole sentence is made.
+- The first sentence is spoken on its own and later ones in groups. Inside a group, the highlight is an estimate and can be slightly early or late. The tone can still shift a little between groups, because Hermes does not let a plugin pass on what was said before.
+- `languages` compares alphabets, so it cannot tell English from Spanish.
 - `hermes send --to eyeline` does not work, because only the running gateway is connected to the glasses.
 - The Hermes plugin SDK is in beta. A Hermes update may need an Eyeline update.
 

@@ -242,7 +242,7 @@ export function useAssistant() {
             };
           });
           if (message.audio && !browsing.current) {
-            speaker.current.enqueue({audio: message.audio, sentence: message.sentence ?? message.text, start: message.start});
+            speaker.current.enqueue({audio: message.audio, sentence: message.sentence ?? message.text, start: message.start, parts: message.parts});
           }
           return;
         case 'error':

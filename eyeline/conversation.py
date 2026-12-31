@@ -15,7 +15,7 @@ from typing import Literal, Protocol
 from .hub import Hub, Message
 from .labels import SILENT_LABELS, cue_text, tool_label
 from .media import decode_data_url
-from .speech import MEDIA_TAG, SentenceChunker, Speech, speakable
+from .speech import MEDIA_TAG, SentenceChunker, SentenceGrouper, Speech, speakable
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +39,8 @@ STOP_SECONDS = 5.0
 EMPTY_TURN_SECONDS = 5.0
 # Text pieces and the final answer arrive on different threads; let the last pieces land first.
 SETTLE_SECONDS = 0.3
+# How long a sentence may wait for the next one, so they can be spoken together.
+GROUP_SECONDS = 1.0
 
 Command = Literal["reset", "stop", "replay"]
 Outcome = Literal["success", "failure", "cancelled"]
@@ -64,6 +66,16 @@ def new_id() -> str:
 def utf16(text: str) -> int:
     """Length as the browser counts it, for highlighting the sentence being spoken."""
     return len(text.encode("utf-16-le", "surrogatepass")) // 2
+
+
+def sentence_starts(text: str) -> list[int]:
+    """Where each sentence begins, so the app can highlight them one by one."""
+    chunker, starts, offset = SentenceChunker(), [], 0
+    for part in [*chunker.push(text), chunker.flush()]:
+        if body := part.strip():
+            starts.append(offset + utf16(part[: part.index(body)]))
+        offset += utf16(part)
+    return starts
 
 
 Attachment = object
@@ -101,6 +113,8 @@ class _Run:
     finished: asyncio.Event = field(default_factory=asyncio.Event)
     speech: _Speech = field(default_factory=_Speech)
     chunker: SentenceChunker = field(default_factory=SentenceChunker)
+    grouper: SentenceGrouper = field(default_factory=SentenceGrouper)
+    group_timer: asyncio.TimerHandle | None = None
     turn_id: str | None = None
     answer: str = ""
     # Text since the last tool call; Hermes's final answer can leave out what came before it.
@@ -295,7 +309,7 @@ class Conversation:
         run.waiting = False
         run.question, run.recorded = text, False
         run.answer = run.segment = ""
-        run.speech, run.chunker, run.spoke = _Speech(), SentenceChunker(), False
+        run.speech, run.chunker, run.grouper, run.spoke = _Speech(), SentenceChunker(), SentenceGrouper(), False
         self._status("thinking", "Thinking")
         # The turn keeps its own message ID; a repeated one would look like a duplicate.
         await self._submit(run, new_id(), text, [])
@@ -351,14 +365,17 @@ class Conversation:
         run.segment += text
         run.cued = True
         self._hub.send({"type": "delta", "text": text})
-        for chunk in run.chunker.push(text):
-            self._speak(run, chunk)
+        for sentence in run.chunker.push(text):
+            for group in run.grouper.add(sentence):
+                self._speak(run, group)
+        if run.grouper.waiting and run.group_timer is None:
+            run.group_timer = asyncio.get_running_loop().call_later(GROUP_SECONDS, self._speak_waiting, run)
 
     def on_tool_started(self, turn_id: str, tool: str, command: str) -> None:
         run = self._run
         if run is None or not self._owns(run, turn_id):
             return
-        self._speak(run, run.chunker.flush())
+        self._speak_rest(run, run.chunker.flush())
         run.segment = ""
         label = tool_label(tool, command)
         self._status("tool", label)
@@ -380,7 +397,7 @@ class Conversation:
         run = self._run
         if run is None:
             return
-        self._speak(run, run.chunker.flush())
+        self._speak_rest(run, run.chunker.flush())
         run.waiting = True
         shown = f"{run.answer.strip()}\n\n{text}".strip()
         self._record(run, shown)
@@ -429,7 +446,7 @@ class Conversation:
         if text.strip():
             streamed = run.spoke and bool(run.segment.strip())
             if streamed:
-                self._speak(run, self._unspoken(run))
+                self._speak_rest(run, self._unspoken(run))
             self._last_answer = text
             self._record(run, text)
             self._close(run)
@@ -466,7 +483,7 @@ class Conversation:
             self._status("idle")
 
     def _close(self, run: _Run) -> None:
-        for timer in (run.cue_timer, run.empty_timer):
+        for timer in (run.cue_timer, run.empty_timer, run.group_timer):
             if timer is not None:
                 timer.cancel()
         if run.turn_id is not None:
@@ -498,7 +515,21 @@ class Conversation:
         if audio := self._speech.prepare(cue_text(run.cue_label), cache=True):
             self._hub.send({"type": "speak", "audio": audio})
 
+    def _speak_waiting(self, run: _Run) -> None:
+        run.group_timer = None
+        if self._run is run:
+            self._speak(run, run.grouper.flush())
+
+    def _speak_rest(self, run: _Run, text: str) -> None:
+        """Say everything that is left before Hermes goes on to something else."""
+        for group in [*run.grouper.add(text), run.grouper.flush()]:
+            self._speak(run, group)
+        run.grouper.restart()
+
     def _speak(self, run: _Run, text: str) -> None:
+        if run.group_timer is not None:
+            run.group_timer.cancel()
+            run.group_timer = None
         if clip := self._clip(run.speech, text):
             run.spoke = True
             self._hub.send({"type": "speak", **clip})
@@ -519,13 +550,16 @@ class Conversation:
         if audio is None:
             return None
         speech.said += gap + spoken
-        return {"audio": audio, "sentence": sentence, "start": start}
+        clip: Message = {"audio": audio, "sentence": sentence, "start": start}
+        parts = sentence_starts(sentence)
+        return {**clip, "parts": parts} if len(parts) > 1 else clip
 
     def _clips(self, text: str) -> list[Message]:
         full = speakable(MEDIA_TAG.sub("", text))
-        speech, chunker = _Speech(), SentenceChunker()
+        speech, chunker, grouper = _Speech(), SentenceChunker(), SentenceGrouper()
         clips: list[Message] = []
-        for part in [*chunker.push(text), chunker.flush()]:
+        sentences = [*chunker.push(text), chunker.flush()]
+        for part in [*(group for sentence in sentences for group in grouper.add(sentence)), grouper.flush()]:
             if len(speech.said) >= len(full):
                 break
             if clip := self._clip(speech, part, full):

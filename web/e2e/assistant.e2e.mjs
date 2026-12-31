@@ -417,7 +417,8 @@ try {
       await page.waitForTimeout(1000);
       page.off('request', onRequest);
       if (!audio.length || audio[0] > answered - 1000) throw new Error(`First audio was not early (${audio.map(t => t - answered)})`);
-      if (audio.length !== 3) throw new Error(`Expected 3 spoken sentences, got ${audio.length}`);
+      // Later sentences are spoken together when they arrive close to each other.
+      if (audio.length < 2 || audio.length > 3) throw new Error(`Expected 2 or 3 clips, got ${audio.length}`);
     });
 
     await step('tool calls show a friendly label', async () => {

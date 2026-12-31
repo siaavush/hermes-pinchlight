@@ -12,6 +12,7 @@ Use **Security → Report a vulnerability** on this repository. Please do not op
 - **No other sites:** a Content-Security-Policy keeps the app from loading or contacting anything else.
 - **Camera and location:** silent only while a request the wearer started is running. Everything else needs a Yes on the glasses.
 - **Approvals:** Hermes decides what needs approval. Eyeline only shows the question and passes on the answer.
+- **One helper program:** `ffmpeg`, if installed, turns speech from Hermes into MP3. It gets fixed arguments and only audio, never text.
 - **Local by default:** the server listens on `127.0.0.1`.
 
 Reachable without signing in: `/healthz`, the sign-in page and its script, and the app's name and icon.

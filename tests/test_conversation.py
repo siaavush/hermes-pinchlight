@@ -32,6 +32,38 @@ async def test_answer_that_never_streamed_is_spoken_whole(rig):
     assert rig.said() == ["One.", "Two."]
 
 
+async def test_later_sentences_are_spoken_together(rig):
+    await rig.talk.ask("hi")
+    rig.talk.on_delta("t1", "One. Two. Three. ")
+    assert rig.said() == ["One."]
+    rig.talk.on_final("One. Two. Three. Four.")
+    rig.talk.on_delta("t1", "Four.")
+    await rig.talk.on_finished(rig.gateway.asked[0].id, "success")
+    assert rig.said() == ["One.", "Two. Three. Four."]
+    alone, together = rig.socket.of("speak")
+    assert (alone["start"], "parts" in alone) == (0, False)
+    assert (together["start"], together["parts"]) == (5, [0, 5, 12])
+
+
+async def test_a_waiting_sentence_is_spoken_when_the_answer_pauses(rig, monkeypatch):
+    monkeypatch.setattr("eyeline.conversation.GROUP_SECONDS", 0.03)
+    await rig.talk.ask("hi")
+    rig.talk.on_delta("t1", "One. Two. ")
+    await until(lambda: rig.said() == ["One.", "Two."])
+    rig.talk.on_delta("t1", "Three. ")
+    await rig.talk.stop()
+    await asyncio.sleep(0.06)
+    assert rig.said() == ["One.", "Two."]
+
+
+async def test_the_first_sentence_after_a_tool_is_spoken_at_once(rig):
+    await rig.talk.ask("mail?")
+    rig.talk.on_delta("t1", "Let me check. ")
+    rig.talk.on_tool_started("t1", "terminal", "notmuch")
+    rig.talk.on_delta("t1", "No mail. ")
+    assert rig.said() == ["Let me check.", "No mail."]
+
+
 async def test_late_text_is_waited_for_and_not_repeated(rig):
     await rig.talk.ask("hi")
     rig.talk.on_delta("t1", "One. Tw")

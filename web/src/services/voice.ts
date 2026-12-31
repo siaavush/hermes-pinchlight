@@ -1,4 +1,5 @@
 import type {SpeechClip} from './connection';
+import {partOf, spokenPart} from './spoken.ts';
 
 export type Recording = {stop: () => void; cancel: () => void; done: Promise<Blob | null>};
 
@@ -183,8 +184,15 @@ export class Speaker {
       this.onChange(this.playing, null);
       this.resume();
     };
+    let part = 0;
     audio.onplaying = () => {
-      if (current()) this.onChange(true, clip);
+      if (current()) this.onChange(true, partOf(clip, part));
+    };
+    audio.ontimeupdate = () => {
+      const now = spokenPart(clip, audio.currentTime, audio.duration, part);
+      if (now === part || audio.paused || !current()) return;
+      part = now;
+      this.onChange(true, partOf(clip, part));
     };
     audio.onpause = audio.onwaiting = () => {
       if (current()) this.onChange(true, null);

@@ -24050,6 +24050,26 @@ function getLocation() {
 		});
 	});
 }
+// src/services/spoken.ts
+/** A common speaking rate, used until the browser knows how long a streamed clip is. */
+var CHARS_PER_SECOND = 14;
+/** Which sentence of a clip is being spoken, estimated from how much of it has played. Never goes back. */
+function spokenPart({ sentence = "", parts = [] }, seconds, duration, last = 0) {
+	const chars = Number.isFinite(duration) && duration > 0 ? seconds / duration * sentence.length : seconds * CHARS_PER_SECOND;
+	let part = last;
+	while (part + 1 < parts.length && parts[part + 1] <= chars) part++;
+	return part;
+}
+/** The clip narrowed to one of its sentences, for highlighting. */
+function partOf(clip, part) {
+	const { sentence, start = 0, parts } = clip;
+	if (!sentence || !parts?.length) return clip;
+	return {
+		audio: clip.audio,
+		sentence: sentence.slice(parts[part], parts[part + 1]).trimEnd(),
+		start: start + parts[part]
+	};
+}
 // src/services/voice.ts
 var SPEECH_LEVEL = .035;
 function pickMime() {
@@ -24195,8 +24215,15 @@ var Speaker = class {
 			this.onChange(this.playing, null);
 			this.resume();
 		};
+		let part = 0;
 		audio.onplaying = () => {
-			if (current()) this.onChange(true, clip);
+			if (current()) this.onChange(true, partOf(clip, part));
+		};
+		audio.ontimeupdate = () => {
+			const now = spokenPart(clip, audio.currentTime, audio.duration, part);
+			if (now === part || audio.paused || !current()) return;
+			part = now;
+			this.onChange(true, partOf(clip, part));
 		};
 		audio.onpause = audio.onwaiting = () => {
 			if (current()) this.onChange(true, null);
@@ -24587,7 +24614,8 @@ function useAssistant() {
 				if (message.audio && !browsing.current) speaker.current.enqueue({
 					audio: message.audio,
 					sentence: message.sentence ?? message.text,
-					start: message.start
+					start: message.start,
+					parts: message.parts
 				});
 				return;
 			case "error":

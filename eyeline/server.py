@@ -262,7 +262,7 @@ class Server:
             return error(502, "Speech recognition failed. Check Hermes's stt settings.")
         return web.json_response({"text": text}, headers={"Cache-Control": "no-store"})
 
-    async def _audio(self, request: web.Request) -> web.Response:
+    async def _audio(self, request: web.Request) -> web.StreamResponse:
         try:
             clip = await self._speech.audio(request.match_info["id"])
         except Exception:
@@ -270,7 +270,22 @@ class Server:
             return error(502, "Speech synthesis failed. Check Hermes's tts settings.")
         if clip is None:
             return error(404, "Not found")
-        return web.Response(body=clip[1], content_type=clip[0], headers={"Cache-Control": "no-store"})
+        mime, chunks = clip
+        response = web.StreamResponse(
+            headers={"Content-Type": mime, "Cache-Control": "no-store", "Accept-Ranges": "none"}
+        )
+        async with contextlib.aclosing(chunks):
+            try:
+                await response.prepare(request)
+                async for data in chunks:
+                    await response.write(data)
+                await response.write_eof()
+            except ConnectionResetError:
+                pass  # The wearer moved on. Closing the stream also stops the speech provider.
+            except Exception:
+                # Too late for an error status; the app plays what it got and goes on.
+                logger.exception("Eyeline: speech stopped partway")
+        return response
 
     async def _media(self, request: web.Request) -> web.Response:
         image = await asyncio.to_thread(self._images.load, request.match_info["id"])

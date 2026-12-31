@@ -32,6 +32,7 @@ class FakeBackend:
 
     def __init__(self, folder: Path, heard="hello"):
         self.folder, self.heard, self.spoken = folder, heard, []
+        self.pcm, self.stream_error, self.passed = [], None, 0
 
     def transcribe(self, path):
         self.recording = Path(path)
@@ -43,6 +44,25 @@ class FakeBackend:
         path = self.folder / f"clip{len(self.spoken)}.mp3"
         path.write_text(text)
         return SimpleNamespace(paths=[str(path)])
+
+    def stream_pcm(self, text, receive):
+        """Sends the chunks in `pcm`; a chunk can be a function to wait on."""
+        for chunk in self.pcm:
+            if callable(chunk):
+                chunk()
+                continue
+            self.passed += 1
+            if not receive(chunk, 24_000):
+                break
+        if self.stream_error:
+            raise self.stream_error
+        return self.passed > 0
+
+
+async def read(clip):
+    """A clip's type and all its bytes."""
+    mime, chunks = clip
+    return mime, b"".join([data async for data in chunks])
 
 
 class FakeGateway:

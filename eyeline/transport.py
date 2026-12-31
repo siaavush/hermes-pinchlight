@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import logging
 import re
+import shutil
 import time
 from collections.abc import Callable
 from concurrent.futures import CancelledError as FutureCancelledError
@@ -29,6 +30,7 @@ from hermes_sdk.platform import (
 from . import conversation
 from .conversation import Conversation, Photo
 from .hub import GlassesError, Hub, Message
+from .languages import scripts_for
 from .media import ImageStore
 from .server import Server
 from .speech import Speech
@@ -77,6 +79,14 @@ def number(value: object, default: float, low: float, high: float) -> float:
     return min(max(float(value), low), high)
 
 
+def spoken_scripts(languages: object) -> frozenset[str]:
+    try:
+        return scripts_for(str(languages or ""))
+    except ValueError as exc:
+        logger.warning("Eyeline: the languages setting is ignored, %s", exc)
+        return frozenset()
+
+
 class Transport:
     """One gateway connection. Implements the SDK's `PlatformAdapter` and `ProcessingTransport`."""
 
@@ -93,7 +103,10 @@ class Transport:
         option = services.settings.get
         data = services.data_dir
         self.images = ImageStore(data / "images", number(option("image_days"), 7, 0.01, 3650))
-        self.speech = Speech(services.media, data / "recordings")
+        ffmpeg = shutil.which("ffmpeg") if option("stream_speech", True) is not False else None
+        self.speech = Speech(
+            services.media, data / "recordings", ffmpeg=ffmpeg, scripts=spoken_scripts(option("languages", ""))
+        )
         self.conversation = Conversation(
             self.hub,
             self.speech,

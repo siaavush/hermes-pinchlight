@@ -1,5 +1,7 @@
 import asyncio
 import os
+import shutil
+import threading
 import time
 
 import pytest
@@ -7,10 +9,11 @@ import pytest
 from eyeline.conversation import local_command, utf16
 from eyeline.hub import REPLAY_SECONDS, GlassesError, Hub
 from eyeline.labels import cue_text, tool_label
+from eyeline.languages import is_stray, scripts_for
 from eyeline.media import ImageStore, decode_data_url
-from eyeline.speech import MAX_SPOKEN_CHARS, SentenceChunker, Speech, clean_transcript, speakable
+from eyeline.speech import MAX_SPOKEN_CHARS, SentenceChunker, SentenceGrouper, Speech, clean_transcript, speakable
 from eyeline.transport import describe_approval, describe_message
-from helpers import PNG, FakeBackend, FakeSocket, until
+from helpers import PNG, FakeBackend, FakeSocket, read, until
 
 
 def test_local_commands_match_whole_requests_only():
@@ -147,7 +150,7 @@ async def test_speech_is_lazy_and_leaves_no_files(tmp_path):
     for _ in range(2):
         cue = speech.prepare("One moment.", cache=True)
         assert backend.spoken in ([], ["One moment."])
-        assert await speech.audio(cue) == ("audio/mpeg", b"One moment.")
+        assert await read(await speech.audio(cue)) == ("audio/mpeg", b"One moment.")
     assert backend.spoken == ["One moment."]
     assert await speech.audio("unknown") is None
     assert not list(tmp_path.glob("*.mp3"))
@@ -156,3 +159,79 @@ async def test_speech_is_lazy_and_leaves_no_files(tmp_path):
 async def test_until_helper_times_out():
     with pytest.raises(TimeoutError):
         await until(lambda: False, 0.02)
+
+
+def grouped(text):
+    chunker, grouper = SentenceChunker(), SentenceGrouper()
+    groups = [group for part in [*chunker.push(text), chunker.flush()] for group in grouper.add(part)]
+    return [group for group in [*groups, grouper.flush()] if group.strip()]
+
+
+def test_sentences_are_grouped_after_the_first():
+    text = "One. Two. Three.\nFour. Five. ```\ncode. x\n``` Six. Seven."
+    groups = grouped(text)
+    assert [g.strip() for g in groups] == ["One.", "Two. Three.", "Four. Five.", "```\ncode. x\n```", "Six. Seven."]
+    assert "".join(groups) == text
+    long = grouped("Start. " + "This sentence is forty characters long. " * 20)
+    assert "".join(long).count("forty") == 20 and max(map(len, long)) <= 240 and len(long) == 5
+
+
+def test_stray_phrases_in_another_alphabet():
+    scripts = scripts_for("en, fa")
+    for text in ("谢谢", "Спасибо.", "ありがとう", "감사합니다", "Продолжение следует"):
+        assert is_stray(text, scripts) and not is_stray(text, scripts_for(""))
+    for text in ("yes", "بله", "OK بله", "Gracias", "42", "ну да конечно можно", "谢谢 Dana"):
+        assert not is_stray(text, scripts)
+    assert not is_stray("谢谢", scripts_for("en,zh-CN")) and not is_stray("OK", scripts_for("fa"))
+    with pytest.raises(ValueError, match="english"):
+        scripts_for("english, fa")
+
+
+async def test_stray_phrase_is_not_a_question(tmp_path):
+    backend = FakeBackend(tmp_path, heard="谢谢")
+    assert await Speech(backend, tmp_path, scripts=scripts_for("en")).transcribe(b"a", "audio/webm") == ""
+    assert await Speech(backend, tmp_path).transcribe(b"a", "audio/webm") == "谢谢"
+
+
+needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="needs ffmpeg")
+QUARTER_SECOND = b"\x10\x20" * 6000
+
+
+@needs_ffmpeg
+async def test_speech_is_passed_on_while_it_is_made(tmp_path):
+    backend, more = FakeBackend(tmp_path), threading.Event()
+    backend.pcm = [QUARTER_SECOND] * 4 + [lambda: more.wait(5)] + [QUARTER_SECOND] * 4
+    speech = Speech(backend, tmp_path, ffmpeg=shutil.which("ffmpeg"))
+    mime, chunks = await speech.audio(speech.prepare("Hello there.", cache=True))
+    first = await anext(chunks)
+    assert mime == "audio/mpeg" and first and backend.passed == 4
+    more.set()
+    whole = first + b"".join([data async for data in chunks])
+    assert 14_000 < len(whole) < 19_000 and backend.spoken == []  # Two seconds at 64 kbit/s.
+    assert await read(await speech.audio(speech.prepare("Hello there."))) == ("audio/mpeg", whole)
+    assert backend.passed == 8
+
+
+@needs_ffmpeg
+async def test_closing_the_stream_stops_the_provider(tmp_path):
+    backend, more = FakeBackend(tmp_path), threading.Event()
+    backend.pcm = [QUARTER_SECOND] * 4 + [lambda: more.wait(5)] + [QUARTER_SECOND] * 100
+    speech = Speech(backend, tmp_path, ffmpeg=shutil.which("ffmpeg"))
+    _, chunks = await speech.audio(speech.prepare("Hello there."))
+    await anext(chunks)
+    await chunks.aclose()
+    more.set()
+    await asyncio.sleep(0.2)
+    assert backend.passed == 5
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("problem", [None, RuntimeError("no streaming")])
+async def test_whole_files_are_used_when_streaming_does_not_work(tmp_path, problem):
+    backend = FakeBackend(tmp_path)
+    backend.stream_error = problem
+    speech = Speech(backend, tmp_path, ffmpeg=shutil.which("ffmpeg"))
+    assert await read(await speech.audio(speech.prepare("Hello."))) == ("audio/mpeg", b"Hello.")
+    broken = Speech(backend, tmp_path, ffmpeg="/bin/false")
+    backend.stream_error, backend.pcm = None, [QUARTER_SECOND] * 8
+    assert (await read(await broken.audio(broken.prepare("Bye."))))[1] == b"Bye."

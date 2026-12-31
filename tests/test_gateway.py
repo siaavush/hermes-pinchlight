@@ -65,29 +65,32 @@ async def glasses(stack):
         yield app
 
 
-def test_setup_command(stack):
-    link = stack.hermes("eyeline", "link").strip()
-    assert link == f"https://glasses.example.com/#k={stack.token}" and len(stack.token) >= 43
-    for bad in ("http://glasses.example.com", "https://glasses.example.com/path", "glasses.example.com"):
-        with pytest.raises(RuntimeError, match="must look like"):
-            stack.hermes("eyeline", "setup", "--url", bad)
-    stack.hermes("eyeline", "setup")
-    assert stack.hermes("eyeline", "link").strip() == link
-    assert stack.token not in stack.hermes("eyeline", "setup", "--new-token")
-    changed = stack.hermes("eyeline", "link").strip()
-    assert changed.startswith("https://glasses.example.com/#k=") and changed != link
-
-
-async def test_answer_streams_and_is_spoken(glasses):
+async def test_answer_streams_and_is_spoken(glasses, stack):
     await glasses.say("how is the weather")
     speak = await glasses.next("speak")
     assert speak["sentence"] == "It is sunny and warm in Amsterdam today."
     async with glasses.web.get(f"/audio/{speak['audio']}") as audio:
-        assert audio.status == 200 and (await audio.read())[:4] == b"RIFF"
+        assert audio.status == 200 and audio.content_type == "audio/mpeg" and "Content-Length" not in audio.headers
+        # About half a second of 64 kbit/s MP3.
+        assert 3000 < len(await audio.read()) < 8000
+    assert stack.speech.requests[-1] == (speak["sentence"], "pcm")
     final = await glasses.next("final")
     assert final["text"].endswith("Bring sunglasses.")
     spoken = [m["sentence"] for m in glasses.seen if m["type"] == "speak"]
-    assert spoken[-1] == "Bring sunglasses." and len(spoken) == 3
+    assert " ".join(spoken) == final["text"] and len(spoken) in (2, 3)
+
+
+async def test_answer_is_spoken_when_the_provider_cannot_stream(glasses, stack):
+    stack.speech.can_stream = False
+    try:
+        await glasses.say("how is the weather")
+        speak = await glasses.next("speak")
+        async with glasses.web.get(f"/audio/{speak['audio']}") as audio:
+            assert audio.status == 200 and len(await audio.read()) > 1000
+        assert stack.speech.requests[-1][1] != "pcm"
+        await glasses.next("final")
+    finally:
+        stack.speech.can_stream = True
 
 
 async def test_recording_is_transcribed(glasses):
@@ -176,3 +179,17 @@ async def test_failure_is_reported(glasses):
         while (message := await glasses.socket.receive_json())["type"] not in ("final", "error"):
             pass
     assert message
+
+
+def test_setup_command(stack):
+    # Keep this last: Hermes reconnects Eyeline a while after the secret changes.
+    link = stack.hermes("eyeline", "link").strip()
+    assert link == f"https://glasses.example.com/#k={stack.token}" and len(stack.token) >= 43
+    for bad in ("http://glasses.example.com", "https://glasses.example.com/path", "glasses.example.com"):
+        with pytest.raises(RuntimeError, match="must look like"):
+            stack.hermes("eyeline", "setup", "--url", bad)
+    stack.hermes("eyeline", "setup")
+    assert stack.hermes("eyeline", "link").strip() == link
+    assert stack.token not in stack.hermes("eyeline", "setup", "--new-token")
+    changed = stack.hermes("eyeline", "link").strip()
+    assert changed.startswith("https://glasses.example.com/#k=") and changed != link
