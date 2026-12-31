@@ -100,7 +100,7 @@ Under `plugins.entries.pinchlight.settings` in `config.yaml`. Restart the gatewa
 - Hermes listens for English unless told otherwise. If you speak another language or several, set `stt.language` to `""` so your speech-to-text provider detects it.
 - With Hermes 1.1.2 or older, or a speech-to-text provider that does not report the language, `languages` can only compare alphabets, so it cannot tell English from Spanish.
 - `hermes send --to pinchlight` does not work, because only the running gateway is connected to the glasses.
-- The Hermes plugin SDK is in beta. A Hermes update may need an Pinchlight update.
+- The Hermes plugin SDK is in beta. A Hermes update may need a Pinchlight update.
 
 ## Remove it
 
