@@ -1,5 +1,7 @@
 # Eyeline
 
+![Eyeline](docs/media/banner.png)
+
 Talk to your own [Hermes Agent](https://github.com/NousResearch/hermes-agent) through Meta Ray-Ban Display glasses.
 
 Pinch and ask. Hermes answers on the display and reads the answer aloud. It can look through the camera, check where you are, and ask you before it runs something risky.
@@ -23,6 +25,10 @@ Eyeline connects a camera, a microphone and your agent to the internet. This is 
 | **Stored on disk** | The link's secret, in Hermes's secret store. The current conversation's ID. Your conversations are stored by Hermes, like any other chat. |
 
 Eyeline has no telemetry, does not update itself, runs no shell commands, and makes no network calls of its own.
+
+**People around you:** tell them when you use the camera or microphone, never cover the recording light, and do not use Eyeline to film people secretly or to identify them. Meta's [Acceptable Use Policy](https://wearables.developer.meta.com/acceptable-use-policy/) applies to you too.
+
+The Eyeline authors receive none of your data. [PRIVACY.md](PRIVACY.md) says where it goes and how to delete it.
 
 One risk to know about: if something Hermes reads during your request (an email, a web page) contains hidden instructions, it could try to use the camera or your location. Use a careful model, and keep Hermes's approvals on.
 
