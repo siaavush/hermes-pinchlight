@@ -3,7 +3,7 @@
   "name": "Eyeline",
   "description": "Talk to your own Hermes agent. Unofficial.",
   "appearance": {
-    "theme_color": "#4DA3FF",
+    "theme_color": "#CEDCCB",
     "icon": {
       "src": "eyeline.svg"
     }

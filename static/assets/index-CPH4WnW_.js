@@ -23370,7 +23370,7 @@ var c = import_react.memo(import_react.forwardRef(function(n, i) {
 // src/services/gaze.ts
 var import_client = require_client();
 var RAD = Math.PI / 180;
-/** Head turn, in degrees, that moves the pupils fully to one side. */
+/** Head turn, in degrees, that moves the eyes fully to one side. */
 var RANGE_DEG = 25;
 /** Seconds for the baseline to catch up with a held head pose. */
 var RECENTER_S = 2.5;
@@ -23391,7 +23391,7 @@ function headDirection({ alpha, beta, gamma }) {
 		pitch: Math.asin(Math.max(-1, Math.min(1, up))) / RAD
 	};
 }
-/** Pupil offset in [-1, 1]: x right on screen, y down on screen. */
+/** Eye offset in [-1, 1]: x right on screen, y down on screen. */
 var gazeFrom = (dYaw, dPitch) => ({
 	x: clamp(dYaw / RANGE_DEG),
 	y: clamp(-dPitch / RANGE_DEG)
@@ -23453,10 +23453,31 @@ function startHeadGaze(onGaze) {
 	};
 }
 // src/Goo.tsx
-var BODY = "M100 18 C142 16 176 44 182 88 C188 130 170 172 128 182 C96 190 58 186 34 160 C12 136 12 92 30 60 C46 32 70 19 100 18 Z";
-var MUSTACHE = "M104 132 C112 124 128 124 138 132 C146 138 152 136 156 126 C160 136 154 150 140 150 C126 150 114 146 104 142 C94 146 82 150 68 150 C54 150 48 136 52 126 C56 136 62 138 70 132 C80 124 96 124 104 132 Z";
-var SMILE = "M86 158 Q104 174 122 158 Q104 166 86 158 Z";
-/** Hermes's avatar: a glossy goo blob that doubles as the talk button. */
+var PUFFS = [
+	[
+		27.17,
+		44.76,
+		15.09
+	],
+	[
+		40,
+		36.74,
+		16.87
+	],
+	[
+		58.15,
+		36.74,
+		13.85
+	],
+	[
+		70.98,
+		44.76,
+		14.71
+	]
+];
+var BODY = "M74.98 50.43C74.55 58.25 69.25 67.92 62.49 71.81C55.73 75.7 42.25 77.33 34.43 73.77C26.61 70.2 15.74 58.5 15.56 50.43C15.37 42.36 25.09 29.61 33.34 25.36C41.59 21.11 58.14 20.74 65.08 24.92C72.02 29.1 75.41 42.62 74.98 50.43Z";
+var EYES = ["M45.7 47.24C46.4 54.45 46.08 55.72 43.52 55.97C40.97 56.22 40.41 55.03 39.72 47.81C39.02 40.6 39.34 39.33 41.9 39.08C44.45 38.84 45.01 40.03 45.7 47.24Z", "M60.26 46.42C60.8 52.4 60.47 53.45 57.99 53.68C55.51 53.9 55 52.92 54.45 46.95C53.91 40.98 54.24 39.92 56.72 39.69C59.2 39.47 59.71 40.45 60.26 46.42Z"];
+/** Hermes's avatar: a soft blob that doubles as the talk button. */
 function Goo({ mode, compact, label, onClick, levelSink }) {
 	const material = import_react.useMemo(() => new h$21({ layers: [] }), []);
 	const shape = import_react.useMemo(() => new m$35(n$66.FULL), []);
@@ -23490,202 +23511,94 @@ function Goo({ mode, compact, label, onClick, levelSink }) {
 				className: "goo",
 				viewBox: "0 0 200 200",
 				"aria-hidden": "true",
-				children: [
-					/* @__PURE__ */ import_jsx_runtime.jsxs("defs", { children: [/* @__PURE__ */ import_jsx_runtime.jsxs("radialGradient", {
-						id: "goo-body",
-						cx: "38%",
-						cy: "30%",
-						r: "80%",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-								offset: "0%",
-								stopColor: "#dcefff"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-								offset: "55%",
-								stopColor: "#6fb6ff"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-								offset: "100%",
-								stopColor: "#2f7fe0"
+				children: [/* @__PURE__ */ import_jsx_runtime.jsx("g", {
+					transform: "translate(-3 25) scale(2.1)",
+					children: /* @__PURE__ */ import_jsx_runtime.jsxs("g", {
+						className: "goo-body",
+						children: [/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
+							fill: "#cedccb",
+							children: [PUFFS.map(([cx, cy, r]) => /* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+								cx,
+								cy,
+								r
+							}, cx)), /* @__PURE__ */ import_jsx_runtime.jsx("path", { d: BODY })]
+						}), /* @__PURE__ */ import_jsx_runtime.jsx("g", {
+							className: "goo-gaze",
+							children: /* @__PURE__ */ import_jsx_runtime.jsx("g", {
+								className: "goo-look",
+								children: /* @__PURE__ */ import_jsx_runtime.jsx("g", {
+									className: "goo-mood",
+									children: /* @__PURE__ */ import_jsx_runtime.jsx("g", {
+										className: "goo-eyes",
+										fill: "#0a1209",
+										children: EYES.map((eye) => /* @__PURE__ */ import_jsx_runtime.jsx("path", { d: eye }, eye))
+									})
+								})
 							})
-						]
-					}), /* @__PURE__ */ import_jsx_runtime.jsxs("radialGradient", {
-						id: "goo-gloss",
-						cx: "50%",
-						cy: "50%",
-						r: "50%",
-						children: [/* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-							offset: "0%",
-							stopColor: "#ffffff",
-							stopOpacity: "0.85"
-						}), /* @__PURE__ */ import_jsx_runtime.jsx("stop", {
-							offset: "100%",
-							stopColor: "#ffffff",
-							stopOpacity: "0"
 						})]
-					})] }),
-					/* @__PURE__ */ import_jsx_runtime.jsx("g", {
-						transform: "translate(28 54) scale(0.72)",
-						children: /* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-							className: "goo-body",
+					})
+				}), /* @__PURE__ */ import_jsx_runtime.jsxs("g", {
+					className: "goo-cloud",
+					children: [
+						/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+							className: "goo-puff goo-puff-1",
+							cx: "84",
+							cy: "64",
+							r: "3.5"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+							className: "goo-puff goo-puff-2",
+							cx: "92",
+							cy: "53",
+							r: "5"
+						}),
+						/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
+							className: "goo-puff goo-puff-3",
 							children: [
-								/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-									d: BODY,
-									fill: "url(#goo-body)",
-									stroke: "#bfe3ff",
-									strokeOpacity: "0.5",
-									strokeWidth: "2"
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: "96",
+									cy: "34",
+									r: "11"
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
-									cx: "70",
-									cy: "48",
-									rx: "26",
-									ry: "12",
-									fill: "url(#goo-gloss)",
-									transform: "rotate(-24 70 48)"
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: "113",
+									cy: "26",
+									r: "14"
 								}),
-								/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-									className: "goo-ear",
-									children: [/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
-										cx: "166",
-										cy: "104",
-										rx: "16",
-										ry: "25",
-										fill: "#5aa8f5",
-										stroke: "#bfe3ff",
-										strokeWidth: "3"
-									}), /* @__PURE__ */ import_jsx_runtime.jsx("path", {
-										d: "M162 91 C173 94 175 113 164 119",
-										fill: "none",
-										stroke: "#2f6f9e",
-										strokeWidth: "5",
-										strokeLinecap: "round"
-									})]
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: "130",
+									cy: "34",
+									r: "11"
+								}),
+								/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+									cx: "113",
+									cy: "41",
+									r: "10"
 								}),
 								/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-									className: "goo-face",
+									className: "goo-dots",
 									children: [
-										/* @__PURE__ */ import_jsx_runtime.jsx("g", {
-											className: "goo-eyes",
-											children: /* @__PURE__ */ import_jsx_runtime.jsx("g", {
-												className: "goo-gaze",
-												children: /* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-													className: "goo-pupils",
-													children: [
-														/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
-															cx: "79",
-															cy: "98",
-															rx: "12",
-															ry: "16",
-															fill: "#1d2a3a"
-														}),
-														/* @__PURE__ */ import_jsx_runtime.jsx("ellipse", {
-															cx: "129",
-															cy: "98",
-															rx: "12",
-															ry: "16",
-															fill: "#1d2a3a"
-														}),
-														/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-															cx: "84",
-															cy: "91",
-															r: "4.5",
-															fill: "#ffffff"
-														}),
-														/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-															cx: "134",
-															cy: "91",
-															r: "4.5",
-															fill: "#ffffff"
-														})
-													]
-												})
-											})
+										/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+											cx: "101",
+											cy: "34",
+											r: "2.6"
 										}),
-										/* @__PURE__ */ import_jsx_runtime.jsx("g", {
-											className: "goo-mustache",
-											children: /* @__PURE__ */ import_jsx_runtime.jsx("path", {
-												d: MUSTACHE,
-												fill: "#7a4a2a",
-												stroke: "#a8774f",
-												strokeWidth: "2",
-												strokeLinejoin: "round"
-											})
+										/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+											cx: "113",
+											cy: "34",
+											r: "2.6"
 										}),
-										/* @__PURE__ */ import_jsx_runtime.jsx("path", {
-											className: "goo-chin",
-											d: SMILE,
-											fill: "#1d2a3a"
+										/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
+											cx: "125",
+											cy: "34",
+											r: "2.6"
 										})
 									]
 								})
 							]
 						})
-					}),
-					/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-						className: "goo-cloud",
-						children: [
-							/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-								className: "goo-puff goo-puff-1",
-								cx: "84",
-								cy: "64",
-								r: "3.5"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-								className: "goo-puff goo-puff-2",
-								cx: "92",
-								cy: "53",
-								r: "5"
-							}),
-							/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-								className: "goo-puff goo-puff-3",
-								children: [
-									/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-										cx: "96",
-										cy: "34",
-										r: "11"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-										cx: "113",
-										cy: "26",
-										r: "14"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-										cx: "130",
-										cy: "34",
-										r: "11"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-										cx: "113",
-										cy: "41",
-										r: "10"
-									}),
-									/* @__PURE__ */ import_jsx_runtime.jsxs("g", {
-										className: "goo-dots",
-										children: [
-											/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-												cx: "101",
-												cy: "34",
-												r: "2.6"
-											}),
-											/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-												cx: "113",
-												cy: "34",
-												r: "2.6"
-											}),
-											/* @__PURE__ */ import_jsx_runtime.jsx("circle", {
-												cx: "125",
-												cy: "34",
-												r: "2.6"
-											})
-										]
-									})
-								]
-							})
-						]
-					})
-				]
+					]
+				})]
 			})
 		})
 	});

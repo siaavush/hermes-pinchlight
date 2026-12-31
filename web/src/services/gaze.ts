@@ -6,7 +6,7 @@ type Orientation = {alpha: number; beta: number; gamma: number};
 export type Gaze = {x: number; y: number};
 
 const RAD = Math.PI / 180;
-/** Head turn, in degrees, that moves the pupils fully to one side. */
+/** Head turn, in degrees, that moves the eyes fully to one side. */
 const RANGE_DEG = 25;
 /** Seconds for the baseline to catch up with a held head pose. */
 const RECENTER_S = 2.5;
@@ -23,7 +23,7 @@ export function headDirection({alpha, beta, gamma}: Orientation) {
   return {yaw: Math.atan2(east, north) / RAD, pitch: Math.asin(Math.max(-1, Math.min(1, up))) / RAD};
 }
 
-/** Pupil offset in [-1, 1]: x right on screen, y down on screen. */
+/** Eye offset in [-1, 1]: x right on screen, y down on screen. */
 export const gazeFrom = (dYaw: number, dPitch: number): Gaze => ({x: clamp(dYaw / RANGE_DEG), y: clamp(-dPitch / RANGE_DEG)});
 
 type SensorOwner = {prototype: unknown; requestPermission?: () => Promise<string>};

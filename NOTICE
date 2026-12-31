@@ -12,6 +12,9 @@ This project includes software from UI Toolkit for Meta Ray-Ban Display
 static/ also contains React, React DOM and Scheduler
   Copyright (c) Meta Platforms, Inc. and affiliates. MIT License, see THIRD_PARTY_LICENSES.md.
 
+The avatar and the app icon are drawn with blobatar (https://github.com/Alain00/blobatar)
+  Copyright (c) 2026 Alain. MIT License, see THIRD_PARTY_LICENSES.md.
+
 Eyeline is an independent project. It is not affiliated with, endorsed by or
 sponsored by Nous Research, Meta Platforms, Inc. or EssilorLuxottica.
 Product names are trademarks of their owners.

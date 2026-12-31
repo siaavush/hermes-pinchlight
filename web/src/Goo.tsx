@@ -13,14 +13,21 @@ type Props = {
   levelSink: MutableRefObject<((level: number) => void) | null>;
 };
 
+// Drawn with blobatar (MIT, https://github.com/Alain00/blobatar). Only the movement is Eyeline's.
+const PUFFS = [
+  [27.17, 44.76, 15.09],
+  [40, 36.74, 16.87],
+  [58.15, 36.74, 13.85],
+  [70.98, 44.76, 14.71],
+];
 const BODY =
-  'M100 18 C142 16 176 44 182 88 C188 130 170 172 128 182 C96 190 58 186 34 160 C12 136 12 92 30 60 C46 32 70 19 100 18 Z';
-// Handlebar tips curl up so the face reads as smiling; same shapes as the launcher icon.
-const MUSTACHE =
-  'M104 132 C112 124 128 124 138 132 C146 138 152 136 156 126 C160 136 154 150 140 150 C126 150 114 146 104 142 C94 146 82 150 68 150 C54 150 48 136 52 126 C56 136 62 138 70 132 C80 124 96 124 104 132 Z';
-const SMILE = 'M86 158 Q104 174 122 158 Q104 166 86 158 Z';
+  'M74.98 50.43C74.55 58.25 69.25 67.92 62.49 71.81C55.73 75.7 42.25 77.33 34.43 73.77C26.61 70.2 15.74 58.5 15.56 50.43C15.37 42.36 25.09 29.61 33.34 25.36C41.59 21.11 58.14 20.74 65.08 24.92C72.02 29.1 75.41 42.62 74.98 50.43Z';
+const EYES = [
+  'M45.7 47.24C46.4 54.45 46.08 55.72 43.52 55.97C40.97 56.22 40.41 55.03 39.72 47.81C39.02 40.6 39.34 39.33 41.9 39.08C44.45 38.84 45.01 40.03 45.7 47.24Z',
+  'M60.26 46.42C60.8 52.4 60.47 53.45 57.99 53.68C55.51 53.9 55 52.92 54.45 46.95C53.91 40.98 54.24 39.92 56.72 39.69C59.2 39.47 59.71 40.45 60.26 46.42Z',
+];
 
-/** Hermes's avatar: a glossy goo blob that doubles as the talk button. */
+/** Hermes's avatar: a soft blob that doubles as the talk button. */
 export function Goo({mode, compact, label, onClick, levelSink}: Props) {
   // No surface: the goo body is the visual; the Container only owns the pinch.
   const material = useMemo(() => new ContainerMaterial({layers: []}), []);
@@ -62,40 +69,24 @@ export function Goo({mode, compact, label, onClick, levelSink}: Props) {
         contentClassName="goo-content"
       >
         <svg className="goo" viewBox="0 0 200 200" aria-hidden="true">
-          <defs>
-            <radialGradient id="goo-body" cx="38%" cy="30%" r="80%">
-              <stop offset="0%" stopColor="#dcefff" />
-              <stop offset="55%" stopColor="#6fb6ff" />
-              <stop offset="100%" stopColor="#2f7fe0" />
-            </radialGradient>
-            <radialGradient id="goo-gloss" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
-            </radialGradient>
-          </defs>
-          <g transform="translate(28 54) scale(0.72)">
+          <g transform="translate(-3 25) scale(2.1)">
             <g className="goo-body">
-              <path d={BODY} fill="url(#goo-body)" stroke="#bfe3ff" strokeOpacity="0.5" strokeWidth="2" />
-              <ellipse cx="70" cy="48" rx="26" ry="12" fill="url(#goo-gloss)" transform="rotate(-24 70 48)" />
-              <g className="goo-ear">
-                <ellipse cx="166" cy="104" rx="16" ry="25" fill="#5aa8f5" stroke="#bfe3ff" strokeWidth="3" />
-                <path d="M162 91 C173 94 175 113 164 119" fill="none" stroke="#2f6f9e" strokeWidth="5" strokeLinecap="round" />
+              <g fill="#cedccb">
+                {PUFFS.map(([cx, cy, r]) => (
+                  <circle key={cx} cx={cx} cy={cy} r={r} />
+                ))}
+                <path d={BODY} />
               </g>
-              <g className="goo-face">
-                <g className="goo-eyes">
-                  <g className="goo-gaze">
-                    <g className="goo-pupils">
-                      <ellipse cx="79" cy="98" rx="12" ry="16" fill="#1d2a3a" />
-                      <ellipse cx="129" cy="98" rx="12" ry="16" fill="#1d2a3a" />
-                      <circle cx="84" cy="91" r="4.5" fill="#ffffff" />
-                      <circle cx="134" cy="91" r="4.5" fill="#ffffff" />
+              <g className="goo-gaze">
+                <g className="goo-look">
+                  <g className="goo-mood">
+                    <g className="goo-eyes" fill="#0a1209">
+                      {EYES.map(eye => (
+                        <path key={eye} d={eye} />
+                      ))}
                     </g>
                   </g>
                 </g>
-                <g className="goo-mustache">
-                  <path d={MUSTACHE} fill="#7a4a2a" stroke="#a8774f" strokeWidth="2" strokeLinejoin="round" />
-                </g>
-                <path className="goo-chin" d={SMILE} fill="#1d2a3a" />
               </g>
             </g>
           </g>
