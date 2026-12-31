@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.1 (2026-12-31)
+
+- Documentation only: a shorter, clearer README, with settings, limits and development notes moved to `docs/`, and a new banner.
+
 ## 0.1.0 (2026-12-31)
 
 First version, rebuilt from Hermes Glasses as a Hermes platform plugin.
