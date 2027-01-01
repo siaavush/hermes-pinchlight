@@ -1,7 +1,7 @@
 name: pinchlight
 label: Pinchlight
 kind: platform
-version: 0.1.2
+version: 0.2.0
 description: "Talk to your own Hermes agent through Meta Ray-Ban Display glasses: ask by voice, let it look through the camera, and hear and read the answer. Unofficial."
 author: siaavush
 license: Apache-2.0

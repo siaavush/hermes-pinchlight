@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2027-01-01)
 
 - **Links work once.** `hermes pinchlight link` now creates a link that signs in one device, once, within 15 minutes.
 - **Each device has its own sign-in.** `hermes pinchlight devices` lists them, and `hermes pinchlight sign-out` removes one, or all with `--all`, without a restart.
