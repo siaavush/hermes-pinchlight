@@ -66,6 +66,14 @@ async def test_login_sets_a_safe_cookie(site):
     assert (await site.get("/", headers=signed_in)).status == 200
 
 
+async def test_sign_ins_are_logged_without_the_key(site, caplog):
+    caplog.set_level("INFO", "pinchlight.server")
+    await site.post("/api/login", json={"key": "wrong"})
+    assert not caplog.messages
+    await site.post("/api/login", json={"key": TOKEN}, headers={"User-Agent": "Glasses\tApp"})
+    assert caplog.messages == ["Pinchlight: a device signed in: Glasses App"]
+
+
 async def test_other_sites_are_refused(site):
     evil = {**AUTH, "Origin": "https://evil.example"}
     assert (await site.post("/api/log", json={}, headers=evil)).status == 403

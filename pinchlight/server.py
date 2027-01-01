@@ -98,6 +98,11 @@ def same_origin(request: web.Request) -> bool:
     return bool(host) and host in (request.headers.get("Host"), forwarded)
 
 
+def printable(value: object, limit: int) -> str:
+    """Safe to put in a log or on a terminal."""
+    return re.sub(r"[^\x20-\x7e]", " ", str(value or ""))[:limit]
+
+
 def error(status: int, text: str) -> web.Response:
     return web.json_response({"error": text}, status=status, headers={"Cache-Control": "no-store"})
 
@@ -244,6 +249,8 @@ class Server:
         key = (await self._json(request)).get("key")
         if not isinstance(key, str) or not same_text(key, self._token):
             return error(401, "Invalid key")
+        # Shows how often the glasses lose their sign-in.
+        logger.info("Pinchlight: a device signed in: %s", printable(request.headers.get("User-Agent"), 200))
         response = web.Response(status=204)
         response.set_cookie(
             COOKIE_NAME, self._cookie, max_age=YEAR_SECONDS, path="/", httponly=True, secure=True, samesite="Lax"
@@ -266,11 +273,7 @@ class Server:
 
     async def _log(self, request: web.Request) -> web.Response:
         body = await self._json(request)
-
-        def clean(value: object, limit: int) -> str:
-            return re.sub(r"[^\x20-\x7e]", " ", str(value or ""))[:limit]
-
-        logger.info("Pinchlight app: %s %s", clean(body.get("event"), 40), clean(body.get("detail"), 300))
+        logger.info("Pinchlight app: %s %s", printable(body.get("event"), 40), printable(body.get("detail"), 300))
         return web.Response(status=204)
 
     async def _transcribe(self, request: web.Request) -> web.Response:
