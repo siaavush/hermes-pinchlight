@@ -78,6 +78,21 @@ def sentence_starts(text: str) -> list[int]:
     return starts
 
 
+@dataclass(slots=True, eq=False)
+class Approval:
+    """A request Hermes waits on, as shown on the display."""
+
+    session_key: str
+    thread: str | None
+    description: str
+    command: str
+    # False when Hermes offers only Deny, because the whole command could not be shown.
+    approvable: bool
+    ours: bool
+    id: str = field(default_factory=new_id)
+    wait: str | None = None
+
+
 Attachment = object
 """What `Gateway.store` returns; only the gateway looks inside."""
 
@@ -93,7 +108,7 @@ class Gateway(Protocol):
         """Start a turn, or answer the question a running turn asked."""
         ...
 
-    async def command(self, session: str, text: str) -> None:
+    async def command(self, session: str | None, text: str) -> None:
         """Send a Hermes command such as `/stop`."""
         ...
 
@@ -155,6 +170,10 @@ class Conversation:
         self._clock = clock
         self._run: _Run | None = None
         self._stopping: _Run | None = None
+        # Shown one at a time, oldest first.
+        self._approvals: list[Approval] = []
+        # Every approval Hermes is waiting for: its session and what it asks.
+        self._waits: dict[str, tuple[str, str]] = {}
         # Counts requests, so one that waited for a stop gives way to a newer one.
         self._latest_request = 0
         self._closed_turns: list[str] = []
@@ -234,7 +253,7 @@ class Conversation:
                 images = message.get("images")
                 await self.ask(str(message.get("text") or ""), images if isinstance(images, list) else [])
             case "approval":
-                await self._approve(str(message.get("choice")))
+                await self._approve(str(message.get("id")), str(message.get("choice")))
             case "stop":
                 # Talking over a question Hermes asked is how the wearer answers it.
                 if self._run is None or not self._run.waiting:
@@ -314,13 +333,54 @@ class Conversation:
         # The turn keeps its own message ID; a repeated one would look like a duplicate.
         await self._submit(run, new_id(), text, [])
 
-    async def _approve(self, choice: str) -> None:
-        run = self._run
-        if run is None:
+    async def _approve(self, approval_id: str, choice: str) -> None:
+        if not self._approvals or self._approvals[0].id != approval_id:
             return
-        command = {"once": "/approve", "session": "/approve session", "always": "/approve always"}.get(choice, "/deny")
-        self._status("thinking", "Declined" if command == "/deny" else "Approved")
-        await self._gateway.command(run.session, command)
+        approval = self._approvals[0]
+        if choice == "once" and self._why_not(approval) is None:
+            command, label = "/approve", "Approved"
+        elif choice == "deny":
+            command, label = "/deny all", "Declined"
+            self._approvals = [each for each in self._approvals if each.session_key != approval.session_key]
+        else:
+            # Something changed just before the tap. Show how things are now.
+            self._show_approval()
+            return
+        self._approvals = [each for each in self._approvals if each is not approval]
+        if self._run is not None:
+            self._status("thinking", label)
+        else:
+            self._status("idle")
+        await self._gateway.command(approval.thread, command)
+        self._show_approval()
+
+    def _why_not(self, approval: Approval) -> str | None:
+        """Why this request cannot be approved here, or `None` when it can.
+
+        `/approve` answers whichever request has waited longest. So it is sent only when the one on the display
+        is the only one waiting.
+        """
+        if not approval.approvable:
+            return "It is too long to show here. Deny it, then ask again from another Hermes app."
+        waiting = [wait for wait, (session_key, _) in self._waits.items() if session_key == approval.session_key]
+        if len(waiting) > 1:
+            return f"{len(waiting)} requests are waiting. Deny refuses them all. Then ask for one at a time."
+        if waiting != [approval.wait]:
+            return "It is no longer clear what this would approve. Deny it, then ask again."
+        return None
+
+    def _show_approval(self) -> None:
+        if self._approvals:
+            first = self._approvals[0]
+            self._hub.send(
+                {
+                    "type": "approval",
+                    "id": first.id,
+                    "description": first.description,
+                    "command": first.command,
+                    "blocked": self._why_not(first),
+                }
+            )
 
     async def stop(self) -> None:
         """Stop the running turn and wait briefly until Hermes confirms it."""
@@ -389,8 +449,32 @@ class Conversation:
         if run is not None and self._owns(run, turn_id):
             self._status("thinking", "Thinking")
 
-    def on_approval(self, description: str, command: str, choices: list[str]) -> None:
-        self._hub.send({"type": "approval", "description": description, "command": command[:300], "choices": choices})
+    def on_approval(self, approval: Approval) -> None:
+        taken = {each.wait for each in self._approvals}
+        free = {
+            wait: asked
+            for wait, (session_key, asked) in self._waits.items()
+            if session_key == approval.session_key and wait not in taken
+        }
+        same = [wait for wait, asked in free.items() if asked.strip() == approval.command.strip()] or list(free)
+        approval.wait = same[0] if len(same) == 1 else None
+        self._approvals.append(approval)
+        self._show_approval()
+
+    def on_wait(self, wait: str, session_key: str, asked: str) -> None:
+        """Hermes starts waiting for an approval. Its card follows."""
+        self._waits[wait] = (session_key, asked)
+        self._show_approval()
+
+    def on_wait_over(self, wait: str) -> None:
+        """Answered, expired or withdrawn, here or elsewhere."""
+        if self._waits.pop(wait, None) is None:
+            return
+        shown = self._approvals[0] if self._approvals else None
+        self._approvals = [each for each in self._approvals if each.wait != wait]
+        if shown is not None and shown not in self._approvals:
+            self._hub.send({"type": "approval_over", "id": shown.id})
+        self._show_approval()
 
     def on_question(self, text: str) -> None:
         """Hermes asks the wearer something and waits. Their next words are the answer."""
@@ -490,6 +574,10 @@ class Conversation:
             self._closed_turns = [*self._closed_turns[-20:], run.turn_id]
         if self._run is run:
             self._run = None
+        if self._approvals:
+            # The turn is over, so nothing waits for its requests. Another chat's request shows again.
+            self._approvals = [each for each in self._approvals if not each.ours]
+            asyncio.get_running_loop().call_soon(self._show_approval)
 
     def _record(self, run: _Run, answer: str) -> None:
         if run.recorded or not answer.strip():

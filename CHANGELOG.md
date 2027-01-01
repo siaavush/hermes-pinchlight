@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.1 (2027-01-01)
+
+Safer approvals. Updating is recommended.
+
+- The whole command is shown. Before, the display cut it after 300 characters, or at three backticks, and it could still be approved.
+- **Approve** appears only after you have read to the end. A command too long to show can only be denied.
+- Approve works only when the request on the display is the only one waiting. If several wait, Deny refuses them all.
+- A request that expired or was answered elsewhere disappears.
+- Invisible and text-reversing characters in a command are shown as codes.
+
 ## 0.2.0 (2027-01-01)
 
 - **Links work once.** `hermes pinchlight link` now creates a link that signs in one device, once, within 15 minutes.

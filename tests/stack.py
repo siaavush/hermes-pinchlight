@@ -97,10 +97,21 @@ def reply(record: dict) -> object:
         return ToolCall(
             "clarify", {"questions": [{"question": "Which day suits you?", "choices": ["Friday", "Monday"]}]}
         )
+    if "both notes" in asked:
+        # Two helpers work side by side, so two approvals wait at once.
+        helpers = [{"goal": "delete the first note"}, {"goal": "delete the second note"}]
+        return Text("The helpers are done.") if results else ToolCall("delegate_task", {"tasks": helpers})
     if re.search(r"delete|approve", asked, re.I):
         if results:
             return Text("Okay, I left it." if re.search("denied|BLOCKED", done) else "Deleted.")
-        return ToolCall("terminal", {"command": "rm -rf /tmp/pinchlight-test-notes.txt"})
+        command = "rm -rf /tmp/pinchlight-test-notes.txt"
+        if "second note" in asked:
+            command = "rm -rf /tmp/pinchlight-second-note.txt"
+        if "backticks" in asked:
+            command = f"echo '```' && {command}"
+        if padding := re.search(r"padding (\d+)", asked):
+            command = f"echo {'very long ' * (int(padding.group(1)) // 10)}&& {command}"
+        return ToolCall("terminal", {"command": command})
     if found := re.search(r"show me (\S+)", asked, re.I):
         return Text(f"Here it is.\nMEDIA:{found.group(1)}\nAnd a missing one.\nMEDIA:/etc/hosts.png")
     if re.search(r"slow", asked, re.I):

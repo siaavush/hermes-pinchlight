@@ -33,7 +33,7 @@ export type AssistantState = Turn & {
   speaking: boolean;
   error: string;
   card: {title: string; body: string} | null;
-  approval: {description: string; command: string} | null;
+  approval: {id: string; description: string; command: string; blocked: string | null} | null;
   confirm: {id: string; question: string} | null;
   camera: CameraRequest | null;
   preview: string | null;
@@ -250,7 +250,10 @@ export function useAssistant() {
           update({phase: 'error', error: message.message, busy: false, approval: null});
           return;
         case 'approval':
-          update({approval: {description: message.description, command: message.command}});
+          update({approval: {id: message.id, description: message.description, command: message.command, blocked: message.blocked}});
+          return;
+        case 'approval_over':
+          update(s => (s.approval?.id === message.id ? {approval: null} : {}));
           return;
         case 'request': {
           const {id, kind, args} = message;
@@ -445,8 +448,8 @@ export function useAssistant() {
   }, [update]);
 
   const approve = useCallback(
-    (yes: boolean) => {
-      link.current?.send({type: 'approval', choice: yes ? 'once' : 'deny'});
+    (id: string, yes: boolean) => {
+      link.current?.send({type: 'approval', id, choice: yes ? 'once' : 'deny'});
       update({approval: null});
     },
     [update],

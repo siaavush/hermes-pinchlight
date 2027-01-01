@@ -140,9 +140,43 @@ async def test_location_and_refusal(glasses):
 async def test_approval(glasses, choice, answer):
     await glasses.say(f"delete my notes ({choice})")
     asked = await glasses.next("approval")
-    assert asked["command"] == "rm -rf /tmp/pinchlight-test-notes.txt" and "once" in asked["choices"]
-    await glasses.socket.send_json({"type": "approval", "choice": choice})
+    assert asked["command"] == "rm -rf /tmp/pinchlight-test-notes.txt" and asked["blocked"] is None
+    await glasses.socket.send_json({"type": "approval", "id": "another", "choice": choice})
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": choice})
     assert (await glasses.next("final"))["text"] == answer
+
+
+@pytest.mark.parametrize("extra", ["backticks", "padding 2500"])
+async def test_approval_shows_the_whole_command(glasses, extra):
+    await glasses.say(f"delete my notes ({extra})")
+    asked = await glasses.next("approval")
+    assert asked["command"].startswith("echo ") and asked["command"].endswith(
+        "&& rm -rf /tmp/pinchlight-test-notes.txt"
+    )
+    assert asked["blocked"] is None
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": "once"})
+    assert (await glasses.next("final"))["text"] == "Deleted."
+
+
+async def test_approval_needs_a_single_waiting_request(glasses):
+    await glasses.say("delete both notes")
+    async with asyncio.timeout(40):
+        while "2 requests are waiting" not in ((asked := await glasses.next("approval"))["blocked"] or ""):
+            pass
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": "once"})
+    assert "2 requests are waiting" in (await glasses.next("approval"))["blocked"]
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": "deny"})
+    assert (await glasses.next("final"))["text"] == "The helpers are done."  # It would still wait if one were left.
+
+
+async def test_approval_of_a_command_too_long_to_show_can_only_be_denied(glasses):
+    await glasses.say("delete my notes (padding 4000)")
+    asked = await glasses.next("approval")
+    assert "too long" in asked["blocked"]
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": "once"})
+    assert "too long" in (await glasses.next("approval"))["blocked"]
+    await glasses.socket.send_json({"type": "approval", "id": asked["id"], "choice": "deny"})
+    assert (await glasses.next("final"))["text"] == "Okay, I left it."
 
 
 async def test_question_from_hermes(glasses):

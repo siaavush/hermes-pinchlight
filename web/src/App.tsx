@@ -13,6 +13,7 @@ import {
   TextView,
 } from '@wearables-ui-toolkit/mrbd';
 import {useCallback, useEffect, useLayoutEffect, useRef, type ReactNode, type RefObject} from 'react';
+import {ApprovalRail, ApprovalText} from './Approval';
 import {Goo, type GooMode} from './Goo';
 import {direction} from './services/direction';
 import {listenForPinch} from './services/pinch';
@@ -63,19 +64,7 @@ function Status({state, follow, scroller}: {state: AssistantState; follow: RefOb
       </>
     );
   }
-  if (state.approval) {
-    return (
-      <>
-        <TextView as="p" textStyle={TextStyle.BODY2_EMPHASIZED}>Approve this action?</TextView>
-        <TextView as="p" dir={direction(state.approval.description)} textStyle={TextStyle.BODY2}>{state.approval.description}</TextView>
-        {state.approval.command ? (
-          <TextView as="p" textStyle={TextStyle.META1} textColor={TextColor.SECONDARY}>
-            {state.approval.command}
-          </TextView>
-        ) : null}
-      </>
-    );
-  }
+  if (state.approval) return <ApprovalText approval={state.approval} />;
   return (
     <>
       {state.live ? (
@@ -318,12 +307,7 @@ function AssistantPage() {
       </ButtonRail>
     );
   } else if (state.approval) {
-    rail = (
-      <ButtonRail>
-        <Button title="Approve" onClick={() => assistant.approve(true)} />
-        <Button title="Deny" onClick={() => assistant.approve(false)} />
-      </ButtonRail>
-    );
+    rail = <ApprovalRail key={state.approval.id} {...state.approval} scroller={scroller} answer={assistant.approve} />;
   } else if (state.phase === 'answer' && state.answer && !state.busy && !state.speaking) {
     rail = (
       <ButtonRail>

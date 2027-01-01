@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +14,7 @@ from hermes_sdk.platform import ApprovalCard, Media, Outbound, PlatformSettings
 
 from helpers import PNG, FakeBackend, FakeSocket, until
 from pinchlight.tools import add_tools
-from pinchlight.transport import Transport
+from pinchlight.transport import Transport, describe_approval
 
 
 class Tools:
@@ -162,6 +163,35 @@ async def test_approval_when_nobody_is_there_is_not_reported_as_sent(rig):
     card = ApprovalCard("s", "r", (("Allow Once", "once", ""), ("Deny", "deny", "")))
     receipt = await rig.transport.send(message("Allow?", card))
     assert not receipt.success and receipt.never_sent
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "echo " + "a" * 2900 + " && rm -rf /data",
+        "echo '```' && rm -rf /data",
+        "echo '````'\n\nrm -rf /data\n```",
+        "a\n  b",
+    ],
+)
+def test_the_whole_command_is_read_from_the_approval(command):
+    fence = "`" * max([3, *(len(run) + 1 for run in re.findall("`+", command))])
+    text = f"Hermes wants to run a command\n{fence}\n{command}\n{fence}\nWhy it was flagged: deletes files\n\nDeadline"
+    assert describe_approval(text) == ("deletes files", command)
+
+
+def test_hidden_characters_in_a_command_are_shown():
+    text = "```\necho \u202egpj.exe\u200b\r\n```\nWhy it was flagged: x"
+    assert describe_approval(text)[1] == "echo \\u202egpj.exe\\u200b\\u000d"
+
+
+async def test_a_command_too_long_for_its_card_is_not_reported_as_shown(rig):
+    rig.open_app()
+    await rig.transport.conversation.ask("hi")
+    thread = rig.inbound[0].thread_id
+    whole = await rig.transport.send(message("```\nlong\n```", thread=thread, interim=True))
+    assert not whole.success and whole.permanent
+    assert (await rig.transport.send(message("Working on it", thread=thread, interim=True))).success
 
 
 async def test_files_the_glasses_cannot_show(rig, tmp_path):

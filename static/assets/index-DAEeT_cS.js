@@ -23367,8 +23367,91 @@ var c = import_react.memo(import_react.forwardRef(function(n, i) {
 		children: [X, Q]
 	}), a[59] = W, a[60] = w, a[61] = B, a[62] = z, a[63] = Y, a[64] = X, a[65] = Q, a[66] = $) : $ = a[66], $;
 }));
-// src/services/gaze.ts
+// src/services/direction.ts
 var import_client = require_client();
+var RTL = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
+/** Count letters, not digits, punctuation, or the contents of links and image paths. */
+function direction(text) {
+	let balance = 0;
+	for (const char of text.replace(/(?:https?:\/\/|MEDIA:)\S+/gi, "")) if (/\p{L}/u.test(char)) balance += RTL.test(char) ? 1 : -1;
+	return balance > 0 ? "rtl" : balance < 0 ? "ltr" : "auto";
+}
+// src/Approval.tsx
+function ApprovalText({ approval }) {
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
+		/* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
+			as: "p",
+			textStyle: e$21.BODY2_EMPHASIZED,
+			children: "Approve this action?"
+		}),
+		/* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
+			as: "p",
+			dir: direction(approval.description),
+			textStyle: e$21.BODY2,
+			children: approval.description
+		}),
+		approval.command ? /* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
+			as: "p",
+			className: "message",
+			dir: "ltr",
+			textStyle: e$21.META1,
+			textColor: t$22.SECONDARY,
+			children: approval.command
+		}) : null,
+		approval.blocked ? /* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
+			as: "p",
+			textStyle: e$21.BODY2,
+			children: approval.blocked
+		}) : null
+	] });
+}
+/** Whether all of this request has been on the display. */
+function useRead(scroller, id) {
+	const [read, setRead] = import_react.useState(false);
+	import_react.useLayoutEffect(() => {
+		const element = scroller.current;
+		if (!element) return;
+		element.scrollTo({ top: 0 });
+		const check = () => {
+			if (element.scrollTop + element.clientHeight >= element.scrollHeight - 2) setRead(true);
+		};
+		check();
+		element.addEventListener("scroll", check);
+		const resized = new ResizeObserver(check);
+		resized.observe(element);
+		return () => {
+			element.removeEventListener("scroll", check);
+			resized.disconnect();
+		};
+	}, [scroller, id]);
+	return read;
+}
+/** Approve appears only once the whole request has been on the display. Give it a `key` per request. */
+function ApprovalRail({ id, blocked, scroller, answer }) {
+	const read = useRead(scroller, id);
+	const deny = import_react.useRef(null);
+	const reading = import_react.useRef(false);
+	import_react.useEffect(() => {
+		if (read && reading.current) deny.current?.getElement()?.focus();
+	}, [read]);
+	return /* @__PURE__ */ import_jsx_runtime.jsxs(m, { children: [!read ? /* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
+		title: "Read on",
+		onClick: (event) => {
+			event.stopPropagation();
+			reading.current = true;
+			const element = scroller.current;
+			element?.scrollBy({ top: element.clientHeight * .8 });
+		}
+	}, "more") : !blocked ? /* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
+		title: "Approve",
+		onClick: () => answer(id, true)
+	}, "approve") : null, /* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
+		ref: deny,
+		title: "Deny",
+		onClick: () => answer(id, false)
+	}, "deny")] });
+}
+// src/services/gaze.ts
 var RAD = Math.PI / 180;
 /** Head turn, in degrees, that moves the eyes fully to one side. */
 var RANGE_DEG = 25;
@@ -23605,14 +23688,6 @@ function Goo({ mode, compact, label, onClick, levelSink }) {
 			})
 		})
 	});
-}
-// src/services/direction.ts
-var RTL = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Adlam}]/u;
-/** Count letters, not digits, punctuation, or the contents of links and image paths. */
-function direction(text) {
-	let balance = 0;
-	for (const char of text.replace(/(?:https?:\/\/|MEDIA:)\S+/gi, "")) if (/\p{L}/u.test(char)) balance += RTL.test(char) ? 1 : -1;
-	return balance > 0 ? "rtl" : balance < 0 ? "ltr" : "auto";
 }
 // src/services/pinch.ts
 /** Keydowns closer than this are auto-repeat of one held pinch. */
@@ -24559,9 +24634,14 @@ function useAssistant() {
 				return;
 			case "approval":
 				update({ approval: {
+					id: message.id,
 					description: message.description,
-					command: message.command
+					command: message.command,
+					blocked: message.blocked
 				} });
+				return;
+			case "approval_over":
+				update((s) => s.approval?.id === message.id ? { approval: null } : {});
 				return;
 			case "request": {
 				const { id, kind, args } = message;
@@ -24802,9 +24882,10 @@ function useAssistant() {
 			label: ""
 		}));
 	}, [update]);
-	const approve = import_react.useCallback((yes) => {
+	const approve = import_react.useCallback((id, yes) => {
 		link.current?.send({
 			type: "approval",
+			id,
 			choice: yes ? "once" : "deny"
 		});
 		update({ approval: null });
@@ -24953,25 +25034,7 @@ function Status({ state, follow, scroller }) {
 		textStyle: e$21.BODY2,
 		children: state.confirm.question
 	})] });
-	if (state.approval) return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
-		/* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
-			as: "p",
-			textStyle: e$21.BODY2_EMPHASIZED,
-			children: "Approve this action?"
-		}),
-		/* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
-			as: "p",
-			dir: direction(state.approval.description),
-			textStyle: e$21.BODY2,
-			children: state.approval.description
-		}),
-		state.approval.command ? /* @__PURE__ */ import_jsx_runtime.jsx(d$10, {
-			as: "p",
-			textStyle: e$21.META1,
-			textColor: t$22.SECONDARY,
-			children: state.approval.command
-		}) : null
-	] });
+	if (state.approval) return /* @__PURE__ */ import_jsx_runtime.jsx(ApprovalText, { approval: state.approval });
 	return /* @__PURE__ */ import_jsx_runtime.jsxs(import_jsx_runtime.Fragment, { children: [
 		state.live ? /* @__PURE__ */ import_jsx_runtime.jsx(LiveView, { stream: state.live }) : state.preview ? /* @__PURE__ */ import_jsx_runtime.jsx("img", {
 			className: "capture-preview",
@@ -25245,13 +25308,11 @@ function AssistantPage() {
 		title: "No",
 		onClick: () => assistant.answerConfirm(false)
 	})] });
-	else if (state.approval) rail = /* @__PURE__ */ import_jsx_runtime.jsxs(m, { children: [/* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
-		title: "Approve",
-		onClick: () => assistant.approve(true)
-	}), /* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
-		title: "Deny",
-		onClick: () => assistant.approve(false)
-	})] });
+	else if (state.approval) rail = /* @__PURE__ */ import_jsx_runtime.jsx(ApprovalRail, {
+		...state.approval,
+		scroller,
+		answer: assistant.approve
+	}, state.approval.id);
 	else if (state.phase === "answer" && state.answer && !state.busy && !state.speaking) rail = /* @__PURE__ */ import_jsx_runtime.jsx(m, { children: /* @__PURE__ */ import_jsx_runtime.jsx(_e$1, {
 		title: "Read aloud",
 		onClick: assistant.readAloud

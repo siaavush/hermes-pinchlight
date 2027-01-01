@@ -12,7 +12,7 @@ Pinchlight runs directly on Meta Ray-Ban Display glasses. Install one [Hermes](h
 
 - **Ask about what you see.** "What is this in front of me?" or "Read this."
 - **Use everything your Hermes can already do.** It is the same agent, with the same memory and tools. If it can check your calendar or your home, you can now ask from your glasses.
-- **Stay in control.** When Hermes asks for approval, you see the action and choose Approve or Deny.
+- **Stay in control.** When Hermes asks for approval, you see the whole action and choose Approve or Deny.
 - **Hear from your agent.** Scheduled jobs can show up on the display while the app is open.
 - **Speak your language.** Use any language your speech provider supports, including right-to-left ones.
 

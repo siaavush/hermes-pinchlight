@@ -12,7 +12,7 @@ Use **Security → Report a vulnerability** on this repository. Please do not op
 - **Same origin:** requests and WebSockets from other websites are refused.
 - **No other sites:** a Content-Security-Policy keeps the app from loading or contacting anything else.
 - **Camera and location:** used without asking again only while a request the wearer started is running. Everything else needs a Yes on the glasses.
-- **Approvals:** Hermes decides what needs approval. Pinchlight only shows the question and passes on the answer.
+- **Approvals:** Hermes decides what needs approval. Pinchlight shows the whole command and offers Approve only after you have read to the end, and only when that request is the only one waiting. A command too long to show can only be denied. Invisible characters are shown as codes.
 - **One helper program:** `ffmpeg`, if installed, turns speech from Hermes into MP3. It gets fixed arguments and only audio, never text.
 - **Local by default:** the server listens on `127.0.0.1`.
 

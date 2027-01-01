@@ -4,6 +4,7 @@ import pytest
 
 from helpers import PNG, NewerBackend, Rig, read, until
 from pinchlight import conversation
+from pinchlight.conversation import Approval
 
 
 @pytest.fixture
@@ -164,16 +165,93 @@ async def test_photos(rig):
     assert rig.socket.of("error") and len(rig.gateway.asked) == 1
 
 
-async def test_approval_choices(rig):
+def ask_approval(rig, name, *, wait=True, **changes):
+    """As Hermes does: it starts waiting, then sends the card."""
+    if wait:
+        rig.talk.on_wait(name, "key", f"rm {name}")
+    options = {"approvable": True, "ours": True, **changes}
+    rig.talk.on_approval(Approval("key", "thread", "Deletes files", f"rm {name}", id=name, **options))
+
+
+async def tap(rig, name, choice="once"):
+    await rig.talk.handle({"type": "approval", "id": name, "choice": choice})
+
+
+def shown(rig):
+    return rig.socket.of("approval")[-1]
+
+
+async def test_approval_answers_only_the_request_on_the_display(rig):
     await rig.talk.ask("delete it")
-    for choice in ("once", "session", "always", "deny", "anything else"):
-        await rig.talk.handle({"type": "approval", "choice": choice})
-    assert rig.gateway.commands == ["/approve", "/approve session", "/approve always", "/deny", "/deny"]
-
-
-async def test_approval_without_a_running_turn_is_ignored(rig):
-    await rig.talk.handle({"type": "approval", "choice": "once"})
+    ask_approval(rig, "a")
+    assert shown(rig)["command"] == "rm a" and shown(rig)["blocked"] is None
+    for name, choice in (("b", "once"), (None, "once"), ("a", "always"), ("a", None)):
+        await tap(rig, name, choice)
     assert rig.gateway.commands == []
+    await tap(rig, "a")
+    await tap(rig, "a")
+    assert rig.gateway.commands == ["/approve"]
+
+
+async def test_nothing_can_be_approved_while_several_requests_wait(rig):
+    await rig.talk.ask("delete it")
+    ask_approval(rig, "a")
+    ask_approval(rig, "b")
+    assert shown(rig)["id"] == "a" and "2 requests are waiting" in shown(rig)["blocked"]
+    await tap(rig, "a")
+    assert rig.gateway.commands == []
+    rig.talk.on_wait_over("a")  # It expired, so only the other one is left.
+    assert rig.socket.of("approval_over")[-1]["id"] == "a"
+    assert shown(rig)["id"] == "b" and shown(rig)["blocked"] is None
+    await tap(rig, "a")
+    assert rig.gateway.commands == []
+    await tap(rig, "b")
+    assert rig.gateway.commands == ["/approve"]
+
+
+async def test_denying_refuses_every_waiting_request(rig):
+    await rig.talk.ask("delete it")
+    ask_approval(rig, "a")
+    ask_approval(rig, "b")
+    await tap(rig, "a", "deny")
+    await tap(rig, "b")
+    assert rig.gateway.commands == ["/deny all"]
+
+
+async def test_a_request_hermes_has_not_shown_yet_blocks_approval(rig):
+    await rig.talk.ask("delete it")
+    ask_approval(rig, "a")
+    rig.talk.on_wait("unseen", "key", "rm unseen")
+    await tap(rig, "a")
+    rig.talk.on_wait_over("a")
+    rig.talk.on_approval(Approval("key", "thread", "", "rm other", approvable=True, ours=True, id="late"))
+    await tap(rig, "a")
+    assert rig.gateway.commands == []
+
+
+async def test_requests_that_cannot_be_approved(rig):
+    await rig.talk.ask("delete it")
+    ask_approval(rig, "long", approvable=False)
+    assert "too long" in shown(rig)["blocked"]
+    await tap(rig, "long")
+    rig.talk.on_wait_over("long")
+    ask_approval(rig, "unknown", wait=False)
+    assert "no longer clear" in shown(rig)["blocked"]
+    await tap(rig, "unknown")
+    assert rig.gateway.commands == []
+
+
+async def test_approvals_end_with_their_turn_but_another_chats_stays(rig):
+    await rig.talk.ask("delete it")
+    ask_approval(rig, "mine")
+    rig.talk.on_wait("other", "another key", "rm other")
+    rig.talk.on_approval(Approval("another key", "x", "", "rm other", approvable=True, ours=False, id="other"))
+    rig.talk.on_wait_over("mine")
+    await rig.answer("Done.")
+    await asyncio.sleep(0)
+    assert rig.socket.sent[-1]["id"] == "other"
+    await tap(rig, "other")
+    assert rig.gateway.commands == ["/approve"]
 
 
 async def test_question_from_hermes_is_answered_in_the_same_turn(rig):

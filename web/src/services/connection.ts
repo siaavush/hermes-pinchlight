@@ -13,14 +13,15 @@ export type ServerMessage =
   | {type: 'delta'; text: string}
   | {type: 'final'; text: string; audio: string | null; sentence?: string; start?: number; parts?: number[]; repeat?: boolean}
   | {type: 'error'; message: string}
-  | {type: 'approval'; description: string; command: string; choices: string[]}
+  | {type: 'approval'; id: string; description: string; command: string; blocked: string | null}
+  | {type: 'approval_over'; id: string}
   | {type: 'request'; id: string; kind: 'photo' | 'clip' | 'location' | 'card' | 'confirm'; args: Record<string, any>}
   | {type: 'cancel'; id: string}
   | {type: 'reset'; session?: string; reason?: string};
 
 export type ClientMessage =
   | {type: 'ask'; text: string; images?: string[]}
-  | {type: 'approval'; choice: string}
+  | {type: 'approval'; id: string; choice: string}
   | {type: 'reply'; id: string; ok: boolean; result?: unknown; error?: string}
   | {type: 'stop'}
   | {type: 'reset'}

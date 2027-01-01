@@ -28,7 +28,7 @@ from hermes_sdk.platform import (
 )
 
 from . import conversation
-from .conversation import Conversation, Photo
+from .conversation import Approval, Conversation, Photo
 from .devices import Devices
 from .hub import GlassesError, Hub, Message
 from .languages import SpokenLanguages
@@ -48,7 +48,10 @@ IDLE_CHECK_SECONDS = 30.0
 CARD_SECONDS = 10.0
 PURGE_SECONDS = 3600.0
 
-_FENCE = re.compile(r"```[a-z]*\n(.*?)\n?```", re.S)
+# Hermes makes the fence longer than any run of backticks inside it, so a command cannot end it early.
+_FENCE = re.compile(r"(`{3,})[^\n`]*\n(.*?)\n?\1(?!`)", re.S)
+# Characters that are invisible or reorder text, so a command could look like a different one.
+_HIDDEN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u00ad\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]")
 _REASON = re.compile(r"^Why it was flagged:\s*(.+)$", re.M)
 
 # What Hermes wraps around the result of a scheduled job.
@@ -58,10 +61,14 @@ _JOB = re.compile(r"Cronjob Response: (.+)\n\(job_id: .*\)\n-+\n\n(.*?)(?:\n\nTo
 _in_command: ContextVar[bool] = ContextVar("pinchlight_in_command", default=False)
 
 
+def visible(command: str) -> str:
+    return _HIDDEN.sub(lambda found: f"\\u{ord(found.group()):04x}", command)
+
+
 def describe_approval(text: str) -> tuple[str, str]:
     """A short reason and the command, from Hermes's approval message."""
     fence = _FENCE.search(text)
-    command = fence.group(1).strip() if fence else ""
+    command = visible(fence.group(2)) if fence else ""
     if reason := _REASON.search(text):
         return reason.group(1).strip(), command
     first = next((line.strip() for line in _FENCE.sub("", text).splitlines() if line.strip()), "")
@@ -168,7 +175,16 @@ class Transport:
             if not self.hub.connected and not ours:
                 return Receipt(False, error="The glasses app is not open", never_sent=True)
             description, command = describe_approval(message.text)
-            self.conversation.on_approval(description, command, [choice for _, choice, _ in payload.actions])
+            self.conversation.on_approval(
+                Approval(
+                    payload.session_key,
+                    message.thread_id,
+                    description,
+                    command,
+                    approvable=any(choice == "once" for _, choice, _ in payload.actions),
+                    ours=ours,
+                )
+            )
             return done
         if isinstance(payload, ClarifyCard):
             if not ours:
@@ -181,6 +197,10 @@ class Transport:
             return await self._send_media(message, payload, ours, done)
         if _in_command.get():
             return done
+        if message.interim and message.text.startswith("```\n") and message.text.endswith("\n```"):
+            # A command too long for its approval card, sent ahead of it. Saying it was not shown makes
+            # Hermes offer only Deny, so nobody approves a command they could not read.
+            return Receipt(False, error="The command is too long for the glasses", never_sent=True, permanent=True)
         meta = message.metadata or {}
         # Sent on purpose by a scheduled job or another chat, not part of this turn.
         proactive = "job_id" in meta or message.origin not in (None, PLATFORM)
@@ -252,14 +272,16 @@ class Transport:
         media = tuple(photo for photo in photos if isinstance(photo, Attachment))
         await self._pass_on(session, message_id, text, media)
 
-    async def command(self, session: str, text: str) -> None:
+    async def command(self, session: str | None, text: str) -> None:
         token = _in_command.set(True)
         try:
             await self._pass_on(session, conversation.new_id(), text)
         finally:
             _in_command.reset(token)
 
-    async def _pass_on(self, session: str, message_id: str, text: str, media: tuple[Attachment, ...] = ()) -> None:
+    async def _pass_on(
+        self, session: str | None, message_id: str, text: str, media: tuple[Attachment, ...] = ()
+    ) -> None:
         if self._dispatch is None:
             raise RuntimeError("Pinchlight is not connected to Hermes")
         await self._dispatch(

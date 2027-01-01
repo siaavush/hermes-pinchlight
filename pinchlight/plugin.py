@@ -7,14 +7,14 @@ from urllib.parse import urlsplit
 
 from hermes_sdk import CliContext, CliResult, HookContext, Plugin, Services, input, stream, tool
 from hermes_sdk.commands import CliArgument
-from hermes_sdk.hooks import HumanWaitStarted, StreamDelta, ToolFinished, ToolStarted
+from hermes_sdk.hooks import HumanWaitEnded, HumanWaitStarted, StreamDelta, ToolFinished, ToolStarted
 from hermes_sdk.platform import Platform, PlatformSettings, PlatformTraits
 
 from .devices import LINK_SECONDS, Devices
 from .doctor import examine, local_address
 from .server import MIN_TOKEN_CHARS
 from .tools import add_tools
-from .transport import DEFAULT_HOST, DEFAULT_PORT, PLATFORM, WEARER, Transport
+from .transport import DEFAULT_HOST, DEFAULT_PORT, PLATFORM, WEARER, Transport, visible
 
 HINT = (
     "You are speaking through the wearer's Meta Ray-Ban Display glasses. Your reply is read aloud and shown on a small "
@@ -215,8 +215,23 @@ def declare(plugin: Plugin) -> None:
     @plugin.on(input.requested)
     def on_question(ctx: HookContext, event: HumanWaitStarted) -> None:
         transport = live.get(ctx.services.profile)
-        if transport is not None and event.platform == PLATFORM and event.kind == "clarify":
+        if transport is None:
+            return
+        if event.kind == "approval":
+            transport.post(
+                transport.conversation.on_wait,
+                str(event.request_id),
+                str(event.session_key or ""),
+                visible(event.prompt),
+            )
+        elif event.platform == PLATFORM and event.kind == "clarify":
             transport.post(transport.expect_question)
+
+    @plugin.on(input.resolved)
+    def on_answered(ctx: HookContext, event: HumanWaitEnded) -> None:
+        transport = live.get(ctx.services.profile)
+        if transport is not None and event.kind == "approval":
+            transport.post(transport.conversation.on_wait_over, str(event.request_id))
 
     add_tools(plugin, live)
     _add_commands(plugin)

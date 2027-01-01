@@ -327,6 +327,32 @@ try {
       await page.getByText('Deleted.').waitFor({timeout: 10_000});
     });
 
+    await step('a long command must be read to the end before it can be approved', async () => {
+      await pinch('approve deleting the old files, padding 1500');
+      await button('Read on').waitFor({timeout: 10_000});
+      if (await button('Approve').count()) throw new Error('Approve offered before the whole command was shown');
+      await page.screenshot({path: '.wearables-test/approval-unread.png'});
+      await button('Read on').focus();
+      for (let i = 0; i < 30 && (await button('Read on').count()); i++) {
+        await page.keyboard.press('Enter');
+        await page.waitForTimeout(300);
+      }
+      await button('Approve').waitFor({timeout: 2000});
+      const focused = await page.evaluate(() => document.activeElement?.textContent || document.activeElement?.getAttribute('aria-label'));
+      if (!/Deny/.test(focused)) throw new Error(`Focus is on ${focused}, not on Deny`);
+      await page.screenshot({path: '.wearables-test/approval-read.png'});
+      await button('Approve').click();
+      await page.getByText('Deleted.').waitFor({timeout: 10_000});
+    });
+
+    await step('a command too long to show can only be denied', async () => {
+      await pinch('approve deleting the old files, padding 4000');
+      await page.getByText('It is too long to show here').waitFor({timeout: 10_000});
+      if (await button('Approve').count()) throw new Error('Approve offered for a command that was cut');
+      await button('Deny').click();
+      await page.getByText('Okay, I left it.').waitFor({timeout: 10_000});
+    });
+
     await step('"what is this in front of me" captures and sends a photo', async () => {
       await pinch('What is this in front of me?');
       await page.getByAltText('Captured photo sent to Hermes').waitFor({timeout: 15_000});
