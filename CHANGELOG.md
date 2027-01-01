@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Links work once.** `hermes pinchlight link` now creates a link that signs in one device, once, within 15 minutes.
+- **Each device has its own sign-in.** `hermes pinchlight devices` lists them, and `hermes pinchlight sign-out` removes one, or all with `--all`, without a restart.
+- **After updating, sign in again:** restart the gateway, run `hermes pinchlight link` and replace the link in the Meta AI app. Old links and sign-ins stop working.
+- `hermes pinchlight setup --new-token` is gone. Use `hermes pinchlight sign-out --all`.
 - The gateway log notes each sign-in and the browser it came from, never the key.
 
 ## 0.1.2 (2026-12-31)

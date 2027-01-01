@@ -29,6 +29,7 @@ from hermes_sdk.platform import (
 
 from . import conversation
 from .conversation import Conversation, Photo
+from .devices import Devices
 from .hub import GlassesError, Hub, Message
 from .languages import SpokenLanguages
 from .media import ImageStore
@@ -38,7 +39,7 @@ from .speech import Speech
 logger = logging.getLogger(__name__)
 
 PLATFORM = "pinchlight"
-# The private link belongs to one person, so the channel has exactly one user and one chat.
+# Every signed-in device belongs to one person, so the channel has exactly one user and one chat.
 WEARER = "wearer"
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8660
@@ -126,6 +127,7 @@ class Transport:
         try:
             self._server = Server(
                 token=self._services.secrets.get("PINCHLIGHT_TOKEN") or "",
+                devices=Devices(self._services.data_dir),
                 static=STATIC,
                 hub=self.hub,
                 conversation=self.conversation,

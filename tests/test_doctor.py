@@ -8,6 +8,7 @@ from aiohttp.test_utils import TestServer
 
 from helpers import Rig
 from pinchlight import doctor
+from pinchlight.devices import Devices
 from pinchlight.doctor import check_gateway, check_public, examine, local_address
 from pinchlight.media import ImageStore
 from pinchlight.server import CHECK_PATH, Server, check_proof
@@ -21,6 +22,7 @@ async def gateway(tmp_path):
     rig = Rig(tmp_path)
     server = Server(
         token=TOKEN,
+        devices=Devices(tmp_path),
         static=tmp_path,
         hub=rig.hub,
         conversation=rig.talk,
@@ -66,9 +68,9 @@ async def test_a_working_setup(gateway):
     assert gateway.app_socket.closed is None  # The open app stays connected.
 
 
-async def test_an_old_link_is_noticed(gateway):
+async def test_an_old_key_is_noticed(gateway):
     base = address(gateway)
-    assert "older private link" in (await check_gateway(base, "u" * 40)).text
+    assert "older key" in (await check_gateway(base, "u" * 40)).text
     assert "different Pinchlight" in (await check_public(base, "u" * 40, LOCAL)).text
 
 
@@ -168,7 +170,7 @@ def run(media, **changes):
 def test_nothing_is_set_up_yet(tmp_path):
     media = Media(tmp_path)
     problems, report = run(media)
-    assert problems == 2 and "no private link" in report and "no public address" in report
+    assert problems == 2 and "not set up yet" in report and "no public address" in report
     assert "Speech-to-text is set to groq, listening for en" in report and "may not see photos" in report
     assert not media.used  # Only --speech uses the paid services.
 

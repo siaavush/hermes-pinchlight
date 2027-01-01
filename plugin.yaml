@@ -11,7 +11,7 @@ python_dependencies:
   - "aiohttp>=3.11,<4"
 optional_env:
   - name: PINCHLIGHT_TOKEN
-    description: "Secret in the private link for the glasses. `hermes pinchlight setup` creates it."
+    description: "Key that lets `hermes pinchlight doctor` recognize your gateway. `hermes pinchlight setup` creates it."
     password: true
   - name: PINCHLIGHT_ALLOWED_USERS
     description: "Must include `wearer` when GATEWAY_ALLOWED_USERS is set. `hermes pinchlight setup` sets it."
@@ -20,7 +20,7 @@ optional_env:
     description: "Where scheduled jobs deliver: `wearer`. `hermes pinchlight setup` sets it."
     password: false
 config_schema:
-  public_url: {type: str, default: "", label: "Public address", description: "The https:// address of your tunnel or proxy, used to print the private link"}
+  public_url: {type: str, default: "", label: "Public address", description: "The https:// address of your tunnel or proxy, used in the links for the glasses"}
   host: {type: str, default: "127.0.0.1", label: "Listen address", description: "Keep 127.0.0.1 and use a tunnel or proxy; the listener itself has no TLS"}
   port: {type: int, default: 8660, label: "Listen port"}
   idle_reset_minutes: {type: float, default: 30, label: "New conversation after", description: "Minutes of silence before the next question starts fresh. 0 turns this off"}

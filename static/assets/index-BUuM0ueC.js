@@ -23706,6 +23706,15 @@ function listenForPinch({ owns, tap, held, triple, log, target = window, now = (
 var MEDIA_TAG = /MEDIA:(\S+)/g;
 /** The server pings every 25 s; this long without any message means the connection is dead. */
 var STALE_MS = 6e4;
+/** The server closes with this when the wearer signed this device out. */
+var SIGNED_OUT = 4001;
+/** Shows the sign-in page when this device is no longer signed in. A refused WebSocket does not say why. */
+function checkSignedIn() {
+	fetch("/index.html", {
+		method: "HEAD",
+		cache: "no-store"
+	}).then((response) => response.status === 401 && location.reload()).catch(() => void 0);
+}
 var Connection = class {
 	onMessage;
 	onConnection;
@@ -23734,7 +23743,9 @@ var Connection = class {
 		this.socket = socket;
 		this.synced = false;
 		let catchUpTo;
+		let opened = false;
 		socket.onopen = () => {
+			opened = true;
 			this.retry = 0;
 			this.lastSeen = Date.now();
 			window.clearInterval(this.watchdog);
@@ -23770,7 +23781,10 @@ var Connection = class {
 				this.flush(true);
 			}
 		};
-		socket.onclose = (event) => this.lost(socket, event.code);
+		socket.onclose = (event) => {
+			if (!this.closed && (!opened || event.code === SIGNED_OUT)) checkSignedIn();
+			this.lost(socket, event.code);
+		};
 	}
 	/** Drops a connection that has gone silent; the reconnect resends what it missed. */
 	checkAlive() {

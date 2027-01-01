@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from aiohttp import WSCloseCode, WSMsgType, web
 
 from .conversation import Conversation
+from .devices import Devices
 from .hub import KEEPALIVE_SECONDS, Hub
 from .media import ImageStore
 from .speech import Speech
@@ -25,6 +26,7 @@ MIN_TOKEN_CHARS = 32
 MAX_RECORDING_BYTES = 10 * 1024 * 1024
 MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 YEAR_SECONDS = 60 * 60 * 24 * 365
+SIGNED_OUT = 4001
 CHECK_PATH = "/ws/check"
 
 # The glasses launcher reads the app's name and icon without signing in.
@@ -48,21 +50,43 @@ SECURITY_HEADERS = {
     ),
 }
 
-# With a /#k=TOKEN link the token stays in the browser: it never reaches a request line or a proxy log.
+# The code in a /#k=CODE link stays in the browser: it never reaches a request line or a proxy log.
+# It works once, so it is sent only on a press. Otherwise a link preview or the Meta AI app could use it up.
 LOGIN_PAGE = (
     '<!doctype html><html lang="en"><head><meta charset="utf-8">'
     '<meta name="viewport" content="width=device-width, initial-scale=1"><title>Pinchlight</title></head>'
     '<body style="background:#000;color:#fff;font:16px system-ui;padding:24px">'
-    '<p id="m">Open this app with your private link. Run "hermes pinchlight link" to see it.</p>'
+    '<p id="m">This device is not signed in. Run "hermes pinchlight link" and open the new link here.</p>'
+    '<button id="b" hidden style="background:#fff;color:#000;border:0;border-radius:24px;'
+    'font:inherit;padding:12px 24px">'
+    "Pinch to sign in</button>"
     '<script src="/login.js"></script></body></html>'
 )
 LOGIN_SCRIPT = """const key = new URLSearchParams(location.hash.slice(1)).get('k');
 if (key) {
-  history.replaceState(null, '', location.pathname + location.search);
+  const button = document.getElementById('b');
   const show = text => { document.getElementById('m').textContent = text; };
-  fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key})})
-    .then(response => (response.ok ? location.reload() : show('This link is not valid.')))
-    .catch(() => show('Could not reach Pinchlight.'));
+  show('Connect this device to your Hermes?');
+  button.hidden = false;
+  button.focus();
+  button.onclick = async () => {
+    button.hidden = true;
+    show('Signing in');
+    try {
+      const response = await fetch('/api/login', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({key}),
+      });
+      if (response.ok || response.status === 401) history.replaceState(null, '', location.pathname + location.search);
+      if (response.ok) return location.reload();
+      if (response.status === 401) {
+        return show('This link was already used or has expired. Run "hermes pinchlight link" for a new one.');
+      }
+    } catch {}
+    show('Could not reach Pinchlight.');
+    button.textContent = 'Try again';
+    button.hidden = false;
+    button.focus();
+  };
 }
 """
 
@@ -71,10 +95,6 @@ Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
 
 def same_text(left: str, right: str) -> bool:
     return hmac.compare_digest(left.encode("utf-8", "replace"), right.encode("utf-8", "replace"))
-
-
-def cookie_value(token: str) -> str:
-    return hashlib.sha256(f"pinchlight:{token}".encode()).hexdigest()
 
 
 def check_proof(token: str, nonce: str) -> str:
@@ -144,6 +164,7 @@ class Server:
         self,
         *,
         token: str,
+        devices: Devices,
         static: Path,
         hub: Hub,
         conversation: Conversation,
@@ -154,7 +175,7 @@ class Server:
         if len(token) < MIN_TOKEN_CHARS:
             raise ValueError(f"PINCHLIGHT_TOKEN must be at least {MIN_TOKEN_CHARS} characters")
         self._token = token
-        self._cookie = cookie_value(token)
+        self._devices = devices
         self._static = static.resolve()
         self._hub = hub
         self._conversation = conversation
@@ -196,10 +217,13 @@ class Server:
     # Access
 
     def _signed_in(self, request: web.Request) -> bool:
-        if same_text(request.cookies.get(COOKIE_NAME, ""), self._cookie):
-            return True
-        scheme, _, value = request.headers.get("Authorization", "").partition(" ")
-        return scheme == "Bearer" and same_text(value, self._token)
+        return self._devices.knows(request.cookies.get(COOKIE_NAME, ""))
+
+    @staticmethod
+    def _keep_signed_in(response: web.StreamResponse, session: str) -> None:
+        response.set_cookie(
+            COOKIE_NAME, session, max_age=YEAR_SECONDS, path="/", httponly=True, secure=True, samesite="Lax"
+        )
 
     @web.middleware
     async def _guard(self, request: web.Request, handler: Handler) -> web.StreamResponse:
@@ -247,14 +271,14 @@ class Server:
 
     async def _login(self, request: web.Request) -> web.Response:
         key = (await self._json(request)).get("key")
-        if not isinstance(key, str) or not same_text(key, self._token):
+        browser = printable(request.headers.get("User-Agent"), 200)
+        session = self._devices.sign_in(key, browser) if isinstance(key, str) else None
+        if session is None:
             return error(401, "Invalid key")
         # Shows how often the glasses lose their sign-in.
-        logger.info("Pinchlight: a device signed in: %s", printable(request.headers.get("User-Agent"), 200))
+        logger.info("Pinchlight: a device signed in: %s", browser)
         response = web.Response(status=204)
-        response.set_cookie(
-            COOKIE_NAME, self._cookie, max_age=YEAR_SECONDS, path="/", httponly=True, secure=True, samesite="Lax"
-        )
+        self._keep_signed_in(response, session)
         return response
 
     @staticmethod
@@ -326,13 +350,17 @@ class Server:
         if not target.is_file():
             return error(404, "The web app is missing from this install")
         fixed = target.parent.name == "assets"
-        return web.FileResponse(
+        response = web.FileResponse(
             target,
             headers={
                 "Content-Type": FILE_TYPES.get(target.suffix, "application/octet-stream"),
                 "Cache-Control": "public, max-age=31536000, immutable" if fixed else "no-cache",
             },
         )
+        if target.name == "index.html" and (session := request.cookies.get(COOKIE_NAME)):
+            # Each time the app opens, its sign-in lasts a year again.
+            self._keep_signed_in(response, session)
+        return response
 
     # Live connection
 
@@ -341,7 +369,7 @@ class Server:
         await socket.prepare(request)
         outbox = _Outbox(socket)
         writer = asyncio.create_task(outbox.run())
-        pinger = asyncio.create_task(self._ping(outbox))
+        pinger = asyncio.create_task(self._ping(outbox, request))
         epoch = request.query.get("epoch")
         after = request.query.get("after", "")
         # A reconnecting app already has its turns; a freshly opened one gets this session's.
@@ -355,6 +383,9 @@ class Server:
         try:
             async for item in socket:
                 if item.type is not WSMsgType.TEXT:
+                    continue
+                if not self._signed_in(request):
+                    outbox.close(SIGNED_OUT, "Signed out")
                     continue
                 try:
                     message = json.loads(item.data)
@@ -371,9 +402,12 @@ class Server:
                 await socket.close(code=WSCloseCode.GOING_AWAY)
         return socket
 
-    async def _ping(self, outbox: _Outbox) -> None:
+    async def _ping(self, outbox: _Outbox, request: web.Request) -> None:
         while True:
             await asyncio.sleep(self._keepalive)
+            if not self._signed_in(request):
+                outbox.close(SIGNED_OUT, "Signed out")
+                return
             self._hub.ping(outbox)
 
     def _spawn(self, work: Awaitable[None]) -> None:

@@ -16,12 +16,25 @@ Under `plugins.entries.pinchlight.settings` in `config.yaml`. Restart the gatewa
 | `languages` | | The languages you speak, such as `en, fa`. Drops one- and two-word phrases heard in another language, or heard unclearly, which are usually noise. Common answers such as "yes" and "stop" are always kept. Empty keeps everything |
 | `image_days` | `7` | How long to keep images Hermes showed |
 
+## Commands
+
+| `hermes pinchlight …` | |
+|---|---|
+| `setup --url https://…` | Prepares Hermes and saves your public address |
+| `doctor` | Checks the setup. `--speech` also says and hears one sentence |
+| `link` | Creates a link that signs in one device, once, within 15 minutes. Any earlier unused link stops working |
+| `devices` | Lists the signed-in devices |
+| `sign-out NUMBER` | Signs out one device. `--all` signs out every device and cancels the unused link |
+
+Links and sign-outs work without restarting the gateway.
+
 ## Tools for the agent
 
 `pinchlight_capture_photo`, `pinchlight_record_clip`, `pinchlight_get_location`, `pinchlight_show_card` and `pinchlight_confirm`. They are on for glasses conversations and off elsewhere, unless you turn them on with `hermes tools`.
 
 ## Known limits
 
+- The Meta AI app keeps the link you added, but that link works only once. If the glasses lose their sign-in, for example after a reset or a year without use, create a new link and replace the old one there.
 - The first answer after a gateway restart takes several seconds longer, while Hermes loads.
 - Without `ffmpeg` or a provider that can stream, speech starts only after a whole sentence is made.
 - The first sentence is spoken on its own and later ones in groups. Inside a group, the highlight is an estimate and can be slightly early or late.

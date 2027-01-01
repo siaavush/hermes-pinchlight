@@ -227,8 +227,19 @@ class Stack:
         }
         self.process: subprocess.Popen[bytes] | None = None
         self.hermes("pinchlight", "setup", "--url", "https://glasses.example.com")
-        link = self.hermes("pinchlight", "link").strip().splitlines()[-1]
-        self.token = link.partition("#k=")[2]
+        self.cookie = ""
+
+    def new_code(self) -> str:
+        return self.hermes("pinchlight", "link").split()[0].partition("#k=")[2]
+
+    async def sign_in(self, code: str) -> str:
+        """Use up a link's code and return the cookie it gives."""
+        async with aiohttp.ClientSession() as web, web.post(f"{self.url}/api/login", json={"key": code}) as done:
+            return done.cookies["pinchlight_session"].value if done.status == 204 else ""
+
+    @property
+    def headers(self) -> dict[str, str]:
+        return {"Cookie": f"pinchlight_session={self.cookie}"}
 
     def hermes(self, *args: str) -> str:
         done = subprocess.run(
@@ -267,8 +278,9 @@ class Stack:
 
     async def warm_up(self) -> None:
         """Hermes's first answer after a start is slow, so ask something before any test measures time."""
-        headers = {"Authorization": f"Bearer {self.token}"}
-        async with aiohttp.ClientSession(headers=headers) as web, web.ws_connect(f"{self.url}/ws") as live:
+        if not self.cookie:
+            self.cookie = await self.sign_in(self.new_code())
+        async with aiohttp.ClientSession(headers=self.headers) as web, web.ws_connect(f"{self.url}/ws") as live:
             async with asyncio.timeout(60):
                 await live.send_json({"type": "ask", "text": "hello"})
                 while (message := await live.receive_json())["type"] != "final":
@@ -297,18 +309,26 @@ def main() -> None:
     options = argparse.ArgumentParser(description=__doc__)
     options.add_argument("--port", type=int, default=8670)
     options.add_argument("--idle-minutes", type=float, default=30)
-    options.add_argument("--info", type=Path, help="Write the address, token and folders here once ready")
+    options.add_argument("--info", type=Path, help="Write the address, a sign-in and folders here once ready")
     args = options.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     with tempfile.TemporaryDirectory(prefix="pinchlight-") as folder:
         stack = Stack(Path(folder), args.port, args.idle_minutes)
         try:
             stack.start()
-            info = {"url": stack.url, "token": stack.token, "home": str(stack.home), "picture": stack.picture}
+            code = stack.new_code()
+            info = {
+                "url": stack.url,
+                "code": code,
+                "cookie": stack.cookie,
+                "home": str(stack.home),
+                "picture": stack.picture,
+            }
+            info["devices"] = str(next(stack.home.rglob("devices.db")))
             info["session"] = str(next(stack.home.rglob("session.json")))
             if args.info:
                 args.info.write_text(json.dumps(info))
-            print(f"Ready: {stack.url}/#k={stack.token}", flush=True)
+            print(f"Ready: {stack.url}/#k={code}", flush=True)
             stack.process.wait()
         finally:
             print(stack.log.read_text()[-6000:], flush=True)

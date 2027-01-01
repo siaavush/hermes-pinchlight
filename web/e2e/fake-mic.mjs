@@ -31,16 +31,24 @@ speechWav(wav);
 /** The address, token and folders `tests/stack.py --info` wrote. */
 export const stack = JSON.parse(readFileSync(process.env.STACK_INFO ?? '/tmp/pinchlight-stack.json', 'utf8'));
 
-/** Signs in with the private link and opens Chromium with a fake camera and a microphone that loops 1 s of tone and 2.5 s of silence. */
+let codeUsed = false;
+
+/** Signs in with the single-use link, as a wearer would, and opens Chromium with a fake camera and a microphone that loops 1 s of tone and 2.5 s of silence. */
 export async function openApp() {
   const browser = await chromium.launch({
     args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${wav}`],
   });
   const context = await browser.newContext({viewport: {width: 600, height: 600}, permissions: ['camera', 'microphone']});
   const page = await context.newPage();
-  await page.goto(`${stack.url}/#k=${stack.token}`);
+  if (codeUsed) await context.addCookies([{name: 'pinchlight_session', value: stack.cookie, url: stack.url}]);
+  await page.goto(`${stack.url}/#k=${stack.code}`);
+  if (!codeUsed) {
+    codeUsed = true;
+    await page.getByRole('button', {name: 'Pinch to sign in'}).waitFor({timeout: 10_000});
+    // The glasses deliver a pinch as Enter.
+    await page.keyboard.press('Enter');
+  }
   await page.getByText('Pinch to talk').or(page.locator('.message')).first().waitFor({timeout: 10_000});
-  if (page.url().includes(stack.token)) throw new Error('The token stayed in the address');
   await page.goto('about:blank');
   return {browser, context, page};
 }

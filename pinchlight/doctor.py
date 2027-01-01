@@ -79,7 +79,7 @@ async def check_gateway(base: str, token: str) -> Finding:
             )
         if exc.stage == "live":
             return Finding("problem", "The gateway still runs an older Pinchlight", f"Restart it: {RESTART}")
-        return Finding("problem", "The gateway still uses an older private link", f"Restart it: {RESTART}")
+        return Finding("problem", "The gateway still uses an older key", f"Restart it: {RESTART}")
     except (aiohttp.ClientError, OSError, TimeoutError):
         return Finding(
             "problem",
@@ -223,7 +223,7 @@ def examine(
         return finding.state == "ok"
 
     if len(token) < MIN_TOKEN_CHARS:
-        add(Finding("problem", "There is no private link yet", "Create it: hermes pinchlight setup --url https://..."))
+        add(Finding("problem", "Pinchlight is not set up yet", "Set it up: hermes pinchlight setup --url https://..."))
     elif add(asyncio.run(check_gateway(local, token))) and public_url:
         add(asyncio.run(check_public(public_url, token, local)))
     elif public_url:

@@ -1,5 +1,6 @@
 // Idle reset: after idle_reset_minutes without messages the next question starts a new Hermes session.
 // Run against tests/stack.py --idle-minutes 0.1 (6 s). Never talks to your own Hermes.
+import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {openApp, stack} from './fake-mic.mjs';
 
@@ -70,6 +71,23 @@ try {
     if (await page.getByText('after the break').count()) throw new Error('Old turn shown after the idle time');
     await ask('back again');
     if (sessionKey() === before) throw new Error('Same session after reopening');
+  });
+
+  await step('signing the device out replaces the app with the sign-in page', async () => {
+    const db = new DatabaseSync(stack.devices);
+    db.exec('DELETE FROM device');
+    db.close();
+    await page.getByText('This device is not signed in').waitFor({timeout: 40_000});
+  });
+
+  await step('a used link says so', async () => {
+    await page.goto(`${url}/#k=${stack.code}`);
+    await page.reload();
+    await page.getByRole('button', {name: 'Pinch to sign in'}).waitFor({timeout: 10_000});
+    await page.screenshot({path: '.wearables-test/sign-in.png'});
+    await page.keyboard.press('Enter');
+    await page.getByText('already used or has expired').waitFor({timeout: 10_000});
+    await page.screenshot({path: '.wearables-test/used-link.png'});
   });
 
   console.log('all idle e2e checks passed');

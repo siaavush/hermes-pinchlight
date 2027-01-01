@@ -55,8 +55,7 @@ class Glasses:
 
 @pytest.fixture
 async def glasses(stack):
-    headers = {"Authorization": f"Bearer {stack.token}"}
-    async with aiohttp.ClientSession(stack.url, headers=headers) as web, web.ws_connect("/ws") as live:
+    async with aiohttp.ClientSession(stack.url, headers=stack.headers) as web, web.ws_connect("/ws") as live:
         app = Glasses(stack, live)
         app.web = web
         await app.next("hello")
@@ -189,20 +188,39 @@ async def test_doctor_finds_the_missing_address_and_leaves_the_app_alone(stack, 
     assert "✗ https://glasses.example.com" in report and "1 problem to fix" in report
     assert "✓ Text-to-speech works (openai)" in report and 'It heard: "what time is it"' in report
     assert "✓ Your model can see photos" in report
-    assert stack.token not in report
     await glasses.say("hello")
     assert (await glasses.next("final"))["text"] == "Hello from mock Hermes."
 
 
 def test_setup_command(stack):
-    # Keep this last: Hermes reconnects Pinchlight a while after the secret changes.
-    link = stack.hermes("pinchlight", "link").strip()
-    assert link == f"https://glasses.example.com/#k={stack.token}" and len(stack.token) >= 43
     for bad in ("http://glasses.example.com", "https://glasses.example.com/path", "glasses.example.com"):
         with pytest.raises(RuntimeError, match="must look like"):
             stack.hermes("pinchlight", "setup", "--url", bad)
-    stack.hermes("pinchlight", "setup")
-    assert stack.hermes("pinchlight", "link").strip() == link
-    assert stack.token not in stack.hermes("pinchlight", "setup", "--new-token")
-    changed = stack.hermes("pinchlight", "link").strip()
-    assert changed.startswith("https://glasses.example.com/#k=") and changed != link
+    stack.hermes("pinchlight", "setup")  # Running it again signs nobody out.
+    assert "1  added" in stack.hermes("pinchlight", "devices")
+
+
+async def test_setup_command_links_work_once_and_devices_can_be_signed_out(stack, glasses):
+    unused, code = stack.new_code(), stack.new_code()
+    assert len(code) >= 43 and not await stack.sign_in(unused)
+    other = await stack.sign_in(code)
+    assert other and other != stack.cookie and not await stack.sign_in(code)
+    assert "2  added" in stack.hermes("pinchlight", "devices")
+    assert code not in stack.log.read_text()
+
+    with pytest.raises(RuntimeError, match="no device 99"):
+        stack.hermes("pinchlight", "sign-out", "99")
+    stack.hermes("pinchlight", "sign-out", "2")
+    page = {"Cookie": f"pinchlight_session={other}"}
+    async with aiohttp.ClientSession(stack.url, headers=page) as web, web.get("/") as gone:
+        assert gone.status == 401
+    await glasses.say("hello")  # The glasses stay signed in.
+    assert (await glasses.next("final"))["text"] == "Hello from mock Hermes."
+
+    assert "Signed out: 1" in stack.hermes("pinchlight", "sign-out", "--all")
+    await glasses.say("hello")
+    async with asyncio.timeout(10):
+        while (message := await glasses.socket.receive()).type is aiohttp.WSMsgType.TEXT:
+            pass
+    assert message.type is aiohttp.WSMsgType.CLOSE and message.data == 4001
+    stack.cookie = ""
