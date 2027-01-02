@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- During a long answer, Hermes says "Still working on it" after 20 seconds of silence, three times, then once a minute. `cue_after_seconds: 0` turns it off.
+- An answer that took more than 10 seconds comes with a short chime, also when you come back to the app.
+- The display says "Browsing" while Hermes uses a browser, instead of "Working".
+- The gateway log notes when an answer was shown and heard, and when it was not. It never holds what was said.
+
 ## 0.2.1 (2027-01-01)
 
 Safer approvals. Updating is recommended.

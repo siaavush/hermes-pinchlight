@@ -11,7 +11,7 @@ Under `plugins.entries.pinchlight.settings` in `config.yaml`. Restart the gatewa
 | `public_url` | | Your HTTPS address, used to print the link |
 | `host`, `port` | `127.0.0.1`, `8660` | Where Pinchlight listens |
 | `idle_reset_minutes` | `30` | Silence before a new conversation. `0` turns it off |
-| `cue_after_seconds` | `3` | Wait before "One moment, checking email." `0` turns it off |
+| `cue_after_seconds` | `3` | Wait before "One moment, checking email." A longer silence brings "Still working on it." `0` turns both off |
 | `stream_speech` | `true` | Play speech while it is being made. Turn it off if it stutters on your glasses |
 | `languages` | | The languages you speak, such as `en, fa`. Drops one- and two-word phrases heard in another language, or heard unclearly, which are usually noise. Common answers such as "yes" and "stop" are always kept. Empty keeps everything |
 | `image_days` | `7` | How long to keep images Hermes showed |

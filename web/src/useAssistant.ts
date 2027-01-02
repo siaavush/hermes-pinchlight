@@ -5,7 +5,7 @@ import {MEDIA_TAG, Connection, type ServerMessage, type SpeechClip, type Turn} f
 import {recordUtterance, Speaker, transcribe, type Recording} from './services/voice';
 import {cleanSpeech, detectIntent} from './services/intent';
 import {registerWebMcp, report} from './services/webmcp';
-import {playSentChime} from './services/earcon';
+import {playReadyChime, playSentChime} from './services/earcon';
 
 export type Phase = 'idle' | 'listening' | 'transcribing' | 'working' | 'answer' | 'error';
 
@@ -19,6 +19,8 @@ const WEBMCP_CONNECT_MS = 5000;
 const OFFLINE_GRACE_MS = 4000;
 /** How long a question waits for a dropped connection to come back. */
 const ASK_CONNECT_MS = 8000;
+/** After this long without a word, a chime says the answer is here. */
+const SLOW_ANSWER_MS = 10_000;
 
 type CameraRequest = {id: string; kind: 'photo' | 'clip'; seconds: number};
 
@@ -70,7 +72,40 @@ export function useAssistant() {
   }, []);
 
   const link = useRef<Connection | null>(null);
-  const speaker = useRef(new Speaker((speaking, active) => update({speaking, active})));
+  /** The newest question's answer, for the chime and the server log: what the wearer got, and when. */
+  const delivery = useRef({asked: 0, heard: 0, chime: false, arrived: false, shown: false, played: false});
+  const sinceAsked = () => `${Math.round((Date.now() - delivery.current.asked) / 1000)} s after the question`;
+  const speaker = useRef(
+    new Speaker(
+      (speaking, active) => update({speaking, active}),
+      (clip, played) => {
+        const now = delivery.current;
+        if (clip.cue || !now.asked || now.played) return;
+        now.played = played;
+        report(played ? 'answer heard' : 'answer audio failed', sinceAsked());
+      },
+    ),
+  );
+  /** Chimes for an answer that took long and notes that it was shown, once the app is visible. */
+  const presentAnswer = useCallback(() => {
+    const now = delivery.current;
+    if (document.visibilityState === 'hidden') return;
+    if (now.chime) playReadyChime();
+    now.chime = false;
+    if (now.arrived && !now.shown) {
+      now.shown = true;
+      report('answer shown', sinceAsked());
+    }
+  }, []);
+  /** Text or speech of the answer arrived. */
+  const answerCame = useCallback((complete: boolean) => {
+    const now = delivery.current;
+    if (!now.asked) return;
+    if (Date.now() - now.heard >= SLOW_ANSWER_MS) now.chime = true;
+    now.heard = Date.now();
+    now.arrived ||= complete;
+    presentAnswer();
+  }, [presentAnswer]);
   const replay = useRef(0);
   const follow = useRef(true);
   const [selected, setSelected] = useState<number | null>(null);
@@ -131,6 +166,7 @@ export function useAssistant() {
         return false;
       }
       playSentChime();
+      delivery.current = {asked: Date.now(), heard: Date.now(), chime: false, arrived: false, shown: false, played: false};
       update({
         phase: 'working',
         label: 'Thinking',
@@ -209,7 +245,9 @@ export function useAssistant() {
           for (const clip of message.clips) speaker.current.enqueue(clip);
           return;
         case 'speak':
-          if (!muted.current && !capturing() && !browsing.current) speaker.current.enqueue(message);
+          if (muted.current || capturing()) return;
+          if (!message.cue) answerCame(false);
+          if (!browsing.current) speaker.current.enqueue(message);
           return;
         case 'status':
           if (message.phase === 'idle') {
@@ -221,13 +259,16 @@ export function useAssistant() {
           return;
         case 'delta':
           if (muted.current || capturing()) return;
+          answerCame(false);
           update(s => ({answer: s.answer + message.text, phase: 'answer'}));
           return;
         case 'final':
           if (muted.current || capturing()) {
+            report('answer not shown', muted.current ? 'stopped' : 'listening');
             update({busy: false});
             return;
           }
+          answerCame(true);
           update(s => {
             const last = s.past.at(-1);
             // A spoken "repeat that" reuses the question we just archived.
@@ -285,7 +326,7 @@ export function useAssistant() {
           return;
       }
     },
-    [fulfilCamera, select, startOver, update],
+    [answerCame, fulfilCamera, select, startOver, update],
   );
 
   const lookAndAsk = useCallback(
@@ -523,6 +564,7 @@ export function useAssistant() {
       } else {
         connection.checkAlive();
         if (!connected.current) connection.retryNow();
+        presentAnswer();
         speaker.current.resume();
       }
     };
@@ -542,7 +584,7 @@ export function useAssistant() {
       stopAllStreams();
       speaker.current.stop();
     };
-  }, [ask, onMessage, update]);
+  }, [ask, onMessage, presentAnswer, update]);
 
   return {state: shown, index, browse, follow, ask, listen, tap, cancel, stop, approve, answerConfirm, takePhotoForHermes, reset, reconnect, setTyping, readAloud, levelSink};
 }

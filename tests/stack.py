@@ -57,7 +57,7 @@ plugin = Plugin()
 @plugin.tool(default_platforms=("pinchlight",))
 def ha_light_state(room: str) -> str:
     """Get the state of a light."""
-    time.sleep(1.5)
+    time.sleep(12 if room == "attic" else 1.5)
     return "on"
 '''
 
@@ -118,6 +118,8 @@ def reply(record: dict) -> object:
         return Text("still going on and on " * 200, delay_per_chunk=0.1)
     if re.search(r"weather", asked, re.I):
         return Text(WEATHER, delay_per_chunk=0.25)
+    if re.search(r"attic", asked, re.I):
+        return Text("The attic light is on.") if results else ToolCall("ha_light_state", {"room": "attic"})
     if re.search(r"lights", asked, re.I):
         if not results:
             return ToolCall("ha_light_state", {"room": "living"}, text="Let me check your lights for you.")

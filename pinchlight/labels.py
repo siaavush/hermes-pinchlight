@@ -12,7 +12,6 @@ TOOL_LABELS = {
     "vision_analyze": "Looking",
     "web_search": "Searching the web",
     "web_extract": "Reading the web",
-    "browser_navigate": "Browsing",
     "read_file": "Checking files",
     "search_files": "Checking files",
     "session_search": "Remembering",
@@ -44,11 +43,16 @@ def tool_label(tool: str, command: str = "") -> str:
     name = _MCP.sub("", tool)
     if name in TOOL_LABELS:
         return TOOL_LABELS[name]
+    if name.startswith("browser_"):
+        return "Browsing"
     if server.startswith("ha") or name.startswith("ha_"):
         return "Controlling your home" if _HOME_ACTION.search(name) else "Checking your home"
     if name in ("terminal", "execute_code"):
         return next((label for pattern, label in COMMAND_LABELS if pattern.search(command)), "Working")
     return "Working"
+
+
+STILL_WORKING = "Still working on it."
 
 
 def cue_text(label: str) -> str:

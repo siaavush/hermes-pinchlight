@@ -515,6 +515,43 @@ try {
   }
 
   if (runs('timing')) {
+    await step('a slow answer comes with a chime, and the server log says it was shown and heard', async () => {
+      const slow = await context.newPage();
+      const logged = [];
+      let asked = 0;
+      slow.on('request', request => request.url().endsWith('/api/log') && logged.push(JSON.parse(request.postData())));
+      await slow.addInitScript(() => {
+        window.__notes = [];
+        const original = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () {
+          const tone = original.call(this);
+          window.__notes.push(tone);
+          return tone;
+        };
+      });
+      const notes = () => slow.evaluate(() => window.__notes.map(tone => tone.frequency.value));
+      await slow.goto(url);
+      await slow.getByText('Pinch to talk').or(slow.locator('.message')).first().waitFor({timeout: 10_000});
+      const askAndHear = async (question, answer) => {
+        await slow.route('**/api/stt', route => route.fulfill({json: {text: question}}));
+        await slow.keyboard.press('Enter');
+        await slow.getByText(answer).waitFor({timeout: 30_000});
+        asked++;
+        for (const event of ['answer shown', 'answer heard']) {
+          await waitFor(() => logged.filter(each => each.event === event).length === asked, 10_000, `"${event}" in the log`);
+        }
+      };
+      await askAndHear('tell me a joke', 'Hello from mock Hermes.');
+      if ((await notes()).join() !== '660,880') throw new Error(`A quick answer chimed: ${await notes()}`);
+      await slow.waitForTimeout(700);
+      await askAndHear('is the attic light on', 'The attic light is on.');
+      if ((await notes()).join() !== '660,880,660,880,660,880,1320') throw new Error(`Notes: ${await notes()}`);
+      const shown = logged.filter(each => each.event === 'answer shown').map(each => each.detail);
+      if (shown.length !== 2 || !/^1[0-9] s after/.test(shown[1])) throw new Error(`Logged: ${JSON.stringify(logged)}`);
+      if (JSON.stringify(logged).includes('attic')) throw new Error('The log holds what was said');
+      await slow.close();
+    });
+
     // Fake time from here on, in a new page.
     const timed = await context.newPage();
     timed.on('pageerror', error => errors.push(error.message));

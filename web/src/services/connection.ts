@@ -1,5 +1,5 @@
-/** `parts` holds where each sentence begins when a clip has several. */
-export type SpeechClip = {audio: string; sentence?: string; start?: number; parts?: number[]};
+/** `parts` holds where each sentence begins when a clip has several. `cue` marks "still working", not an answer. */
+export type SpeechClip = {audio: string; sentence?: string; start?: number; parts?: number[]; cue?: boolean};
 export type Turn = {question: string; answer: string};
 export const MEDIA_TAG = /MEDIA:(\S+)/g;
 

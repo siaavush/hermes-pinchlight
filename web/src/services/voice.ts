@@ -133,12 +133,17 @@ export async function transcribe(audio: Blob): Promise<string> {
 export class Speaker {
   private queue: {clip: SpeechClip; audio?: HTMLAudioElement}[] = [];
   private readonly onChange: (speaking: boolean, active: SpeechClip | null) => void;
+  private readonly onResult: (clip: SpeechClip, played: boolean) => void;
 
-  constructor(onChange: (speaking: boolean, active: SpeechClip | null) => void) {
+  /** `onResult` hears whether each clip started to play or failed. */
+  constructor(onChange: (speaking: boolean, active: SpeechClip | null) => void, onResult: (clip: SpeechClip, played: boolean) => void) {
     this.onChange = onChange;
+    this.onResult = onResult;
   }
 
   enqueue(clip: SpeechClip) {
+    // "Still working" is only true now, so it never waits its turn.
+    if (clip.cue && (this.playing || document.visibilityState === 'hidden')) return;
     this.queue.push({clip});
     if (this.queue.length === 1) this.onChange(true, null);
     this.resume();
@@ -185,8 +190,16 @@ export class Speaker {
       this.resume();
     };
     let part = 0;
+    let started = false;
     audio.onplaying = () => {
-      if (current()) this.onChange(true, partOf(clip, part));
+      if (!current()) return;
+      if (!started) this.onResult(clip, true);
+      started = true;
+      this.onChange(true, partOf(clip, part));
+    };
+    const fail = () => {
+      if (current() && !started) this.onResult(clip, false);
+      next();
     };
     audio.ontimeupdate = () => {
       const now = spokenPart(clip, audio.currentTime, audio.duration, part);
@@ -198,7 +211,7 @@ export class Speaker {
       if (current()) this.onChange(true, null);
     };
     audio.onended = next;
-    audio.onerror = next;
-    audio.play().catch(next);
+    audio.onerror = fail;
+    audio.play().catch(fail);
   }
 }

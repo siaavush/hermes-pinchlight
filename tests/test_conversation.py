@@ -295,6 +295,39 @@ async def test_slow_turn_says_what_it_is_doing_once(tmp_path):
     assert rig.backend.spoken == ["One moment, checking email."]
 
 
+async def test_long_turn_keeps_saying_it_is_still_working(tmp_path, monkeypatch):
+    monkeypatch.setattr(conversation, "REMIND_SECONDS", 0.05)
+    monkeypatch.setattr(conversation, "REMIND_LATER_SECONDS", 30)
+    rig = Rig(tmp_path, cue_seconds=0.01)
+    await rig.talk.ask("gate?")
+    rig.talk.on_tool_started("t1", "browser_exec", "")
+    assert rig.socket.of("status")[-1]["label"] == "Browsing"
+    await asyncio.sleep(0.5)
+    cues = rig.socket.of("speak")
+    assert len(cues) == 4 and all(cue["cue"] for cue in cues)
+    for cue in cues:
+        await rig.speech.audio(cue["audio"])
+    # The line is made once and kept.
+    assert rig.backend.spoken == ["One moment, browsing.", "Still working on it."]
+    await rig.answer("Gate B31.")
+    assert "cue" not in rig.socket.of("final")[-1]
+
+
+async def test_no_reminder_once_finished_or_while_the_wearer_must_answer(tmp_path, monkeypatch):
+    monkeypatch.setattr(conversation, "REMIND_SECONDS", 0.05)
+    rig = Rig(tmp_path, cue_seconds=10)
+    await rig.talk.ask("book it")
+    rig.talk.on_question("Which day?")
+    await asyncio.sleep(0.12)
+    assert not rig.socket.of("speak")
+    await rig.talk.ask("Friday")
+    rig.talk.on_final("Booked.")
+    await rig.talk.on_finished(rig.gateway.asked[0].id, "success")
+    assert not rig.talk.busy
+    await asyncio.sleep(0.12)
+    assert not any(clip.get("cue") for clip in rig.socket.of("speak"))
+
+
 async def test_images_are_shown_and_not_spoken(rig):
     await rig.talk.ask("chart?")
     rig.talk.on_final("Here it is.")

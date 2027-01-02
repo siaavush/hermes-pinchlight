@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from .hub import Hub, Message
-from .labels import SILENT_LABELS, cue_text, tool_label
+from .labels import SILENT_LABELS, STILL_WORKING, cue_text, tool_label
 from .media import decode_data_url
 from .speech import MEDIA_TAG, SentenceChunker, SentenceGrouper, Speech, speakable
 
@@ -41,6 +41,9 @@ EMPTY_TURN_SECONDS = 5.0
 SETTLE_SECONDS = 0.3
 # How long a sentence may wait for the next one, so they can be spoken together.
 GROUP_SECONDS = 1.0
+# How long a working turn may stay silent before it says so: three times, then less often.
+REMIND_SECONDS = 20.0
+REMIND_LATER_SECONDS = 60.0
 
 Command = Literal["reset", "stop", "replay"]
 Outcome = Literal["success", "failure", "cancelled"]
@@ -142,6 +145,10 @@ class _Run:
     cued: bool = False
     cue_label: str = ""
     cue_timer: asyncio.TimerHandle | None = None
+    # When the wearer last heard or read something of this turn.
+    heard: float = field(default_factory=time.monotonic)
+    reminders: int = 0
+    remind_timer: asyncio.TimerHandle | None = None
     empty_timer: asyncio.TimerHandle | None = None
     # Hermes asked the wearer something and is waiting for the answer.
     waiting: bool = False
@@ -326,6 +333,7 @@ class Conversation:
     async def _answer(self, run: _Run, text: str) -> None:
         """Pass on the answer to a question Hermes asked. The turn goes on under a new question on screen."""
         run.waiting = False
+        run.heard, run.reminders = time.monotonic(), 0
         run.question, run.recorded = text, False
         run.answer = run.segment = ""
         run.speech, run.chunker, run.grouper, run.spoke = _Speech(), SentenceChunker(), SentenceGrouper(), False
@@ -424,6 +432,7 @@ class Conversation:
         run.answer += text
         run.segment += text
         run.cued = True
+        run.heard = time.monotonic()
         self._hub.send({"type": "delta", "text": text})
         for sentence in run.chunker.push(text):
             for group in run.grouper.add(sentence):
@@ -567,7 +576,7 @@ class Conversation:
             self._status("idle")
 
     def _close(self, run: _Run) -> None:
-        for timer in (run.cue_timer, run.empty_timer, run.group_timer):
+        for timer in (run.cue_timer, run.remind_timer, run.empty_timer, run.group_timer):
             if timer is not None:
                 timer.cancel()
         if run.turn_id is not None:
@@ -594,14 +603,37 @@ class Conversation:
     def _start_cue(self, run: _Run) -> None:
         if self._cue_seconds > 0:
             run.cue_timer = asyncio.get_running_loop().call_later(self._cue_seconds, self._cue, run)
+            self._remind_in(run, REMIND_SECONDS)
 
     def _cue(self, run: _Run) -> None:
         """Say once per turn what Hermes is busy with, so a long wait is not silent."""
         if self._run is not run or run.cued or run.spoke or run.waiting or not run.cue_label:
             return
         run.cued = True
-        if audio := self._speech.prepare(cue_text(run.cue_label), cache=True):
-            self._hub.send({"type": "speak", "audio": audio})
+        self._say_cue(run, cue_text(run.cue_label))
+
+    def _say_cue(self, run: _Run, text: str) -> None:
+        run.heard = time.monotonic()
+        if audio := self._speech.prepare(text, cache=True):
+            # Marked, so the app drops it when it could not be said right away.
+            self._hub.send({"type": "speak", "audio": audio, "cue": True})
+
+    def _remind_in(self, run: _Run, seconds: float) -> None:
+        run.remind_timer = asyncio.get_running_loop().call_later(seconds, self._remind, run)
+
+    def _remind(self, run: _Run) -> None:
+        """Say that a long turn is still going, unless the wearer heard something lately or must act first."""
+        if self._run is not run:
+            return
+        if run.waiting or self._approvals:
+            run.heard = time.monotonic()
+        pause = REMIND_SECONDS if run.reminders < 3 else REMIND_LATER_SECONDS
+        left = run.heard + pause - time.monotonic()
+        if left <= 0:
+            run.reminders += 1
+            self._say_cue(run, STILL_WORKING)
+            left = REMIND_SECONDS if run.reminders < 3 else REMIND_LATER_SECONDS
+        self._remind_in(run, left)
 
     def _speak_waiting(self, run: _Run) -> None:
         run.group_timer = None
@@ -620,6 +652,7 @@ class Conversation:
             run.group_timer = None
         if clip := self._clip(run.speech, text):
             run.spoke = True
+            run.heard = time.monotonic()
             self._hub.send({"type": "speak", **clip})
 
     def _clip(self, speech: _Speech, text: str, full: str | None = None) -> Message | None:

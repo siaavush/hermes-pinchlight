@@ -24178,10 +24178,14 @@ async function transcribe(audio) {
 var Speaker = class {
 	queue = [];
 	onChange;
-	constructor(onChange) {
+	onResult;
+	/** `onResult` hears whether each clip started to play or failed. */
+	constructor(onChange, onResult) {
 		this.onChange = onChange;
+		this.onResult = onResult;
 	}
 	enqueue(clip) {
+		if (clip.cue && (this.playing || document.visibilityState === "hidden")) return;
 		this.queue.push({ clip });
 		if (this.queue.length === 1) this.onChange(true, null);
 		this.resume();
@@ -24221,8 +24225,16 @@ var Speaker = class {
 			this.resume();
 		};
 		let part = 0;
+		let started = false;
 		audio.onplaying = () => {
-			if (current()) this.onChange(true, partOf(clip, part));
+			if (!current()) return;
+			if (!started) this.onResult(clip, true);
+			started = true;
+			this.onChange(true, partOf(clip, part));
+		};
+		const fail = () => {
+			if (current() && !started) this.onResult(clip, false);
+			next();
 		};
 		audio.ontimeupdate = () => {
 			const now = spokenPart(clip, audio.currentTime, audio.duration, part);
@@ -24234,8 +24246,8 @@ var Speaker = class {
 			if (current()) this.onChange(true, null);
 		};
 		audio.onended = next;
-		audio.onerror = next;
-		audio.play().catch(next);
+		audio.onerror = fail;
+		audio.play().catch(fail);
 	}
 };
 // src/services/intent.ts
@@ -24339,13 +24351,21 @@ function registerWebMcp(ask) {
 }
 // src/services/earcon.ts
 var context = null;
-/** A short soft rising chime: "got it, working on it". Made locally, no network. */
-function playSentChime() {
+/** A short soft rising chime: "got it, working on it". */
+var playSentChime = () => chime([660, 880]);
+/** Three rising notes: the answer to a slow question is here. */
+var playReadyChime = () => chime([
+	660,
+	880,
+	1320
+]);
+/** Made locally, no network. */
+function chime(notes) {
 	try {
 		context ??= new AudioContext();
 		context.resume();
 		const start = context.currentTime + .01;
-		[660, 880].forEach((frequency, index) => {
+		notes.forEach((frequency, index) => {
 			const at = start + index * .09;
 			const tone = context.createOscillator();
 			const gain = context.createGain();
@@ -24370,6 +24390,8 @@ var WEBMCP_CONNECT_MS = 5e3;
 var OFFLINE_GRACE_MS = 4e3;
 /** How long a question waits for a dropped connection to come back. */
 var ASK_CONNECT_MS = 8e3;
+/** After this long without a word, a chime says the answer is here. */
+var SLOW_ANSWER_MS = 1e4;
 var INITIAL = {
 	connected: false,
 	phase: "idle",
@@ -24399,10 +24421,45 @@ function useAssistant() {
 		}));
 	}, []);
 	const link = import_react.useRef(null);
+	/** The newest question's answer, for the chime and the server log: what the wearer got, and when. */
+	const delivery = import_react.useRef({
+		asked: 0,
+		heard: 0,
+		chime: false,
+		arrived: false,
+		shown: false,
+		played: false
+	});
+	const sinceAsked = () => `${Math.round((Date.now() - delivery.current.asked) / 1e3)} s after the question`;
 	const speaker = import_react.useRef(new Speaker((speaking, active) => update({
 		speaking,
 		active
-	})));
+	}), (clip, played) => {
+		const now = delivery.current;
+		if (clip.cue || !now.asked || now.played) return;
+		now.played = played;
+		report(played ? "answer heard" : "answer audio failed", sinceAsked());
+	}));
+	/** Chimes for an answer that took long and notes that it was shown, once the app is visible. */
+	const presentAnswer = import_react.useCallback(() => {
+		const now = delivery.current;
+		if (document.visibilityState === "hidden") return;
+		if (now.chime) playReadyChime();
+		now.chime = false;
+		if (now.arrived && !now.shown) {
+			now.shown = true;
+			report("answer shown", sinceAsked());
+		}
+	}, []);
+	/** Text or speech of the answer arrived. */
+	const answerCame = import_react.useCallback((complete) => {
+		const now = delivery.current;
+		if (!now.asked) return;
+		if (Date.now() - now.heard >= SLOW_ANSWER_MS) now.chime = true;
+		now.heard = Date.now();
+		now.arrived ||= complete;
+		presentAnswer();
+	}, [presentAnswer]);
 	const replay = import_react.useRef(0);
 	const follow = import_react.useRef(true);
 	const [selected, setSelected] = import_react.useState(null);
@@ -24477,6 +24534,14 @@ function useAssistant() {
 			return false;
 		}
 		playSentChime();
+		delivery.current = {
+			asked: Date.now(),
+			heard: Date.now(),
+			chime: false,
+			arrived: false,
+			shown: false,
+			played: false
+		};
 		update({
 			phase: "working",
 			label: "Thinking",
@@ -24566,7 +24631,9 @@ function useAssistant() {
 				for (const clip of message.clips) speaker.current.enqueue(clip);
 				return;
 			case "speak":
-				if (!muted.current && !capturing() && !browsing.current) speaker.current.enqueue(message);
+				if (muted.current || capturing()) return;
+				if (!message.cue) answerCame(false);
+				if (!browsing.current) speaker.current.enqueue(message);
 				return;
 			case "status":
 				if (message.phase === "idle") {
@@ -24588,6 +24655,7 @@ function useAssistant() {
 				return;
 			case "delta":
 				if (muted.current || capturing()) return;
+				answerCame(false);
 				update((s) => ({
 					answer: s.answer + message.text,
 					phase: "answer"
@@ -24595,9 +24663,11 @@ function useAssistant() {
 				return;
 			case "final":
 				if (muted.current || capturing()) {
+					report("answer not shown", muted.current ? "stopped" : "listening");
 					update({ busy: false });
 					return;
 				}
+				answerCame(true);
 				update((s) => {
 					const last = s.past.at(-1);
 					const repeat = message.repeat && last?.answer === message.text;
@@ -24677,6 +24747,7 @@ function useAssistant() {
 				return;
 		}
 	}, [
+		answerCame,
 		fulfilCamera,
 		select,
 		startOver,
@@ -24948,6 +25019,7 @@ function useAssistant() {
 			} else {
 				connection.checkAlive();
 				if (!connected.current) connection.retryNow();
+				presentAnswer();
 				speaker.current.resume();
 			}
 		};
@@ -24970,6 +25042,7 @@ function useAssistant() {
 	}, [
 		ask,
 		onMessage,
+		presentAnswer,
 		update
 	]);
 	return {
