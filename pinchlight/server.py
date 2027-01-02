@@ -371,14 +371,13 @@ class Server:
         writer = asyncio.create_task(outbox.run())
         pinger = asyncio.create_task(self._ping(outbox, request))
         epoch = request.query.get("epoch")
-        after = request.query.get("after", "")
-        # A reconnecting app already has its turns; a freshly opened one gets this session's.
-        self._hub.attach(
-            outbox,
-            self._conversation.hello(history=epoch != self._hub.epoch),
-            epoch,
-            int(after) if re.fullmatch(r"\d{1,15}", after) else None,
-        )
+        number = request.query.get("after", "")
+        after = int(number) if re.fullmatch(r"\d{1,15}", number) else None
+        # An app that was away briefly gets what it missed; any other gets this session's turns.
+        fresh = not self._hub.can_resume(epoch, after)
+        self._hub.attach(outbox, self._conversation.hello(history=fresh), epoch, after)
+        if fresh:
+            self._conversation.opened()
         self._spawn(self._conversation.expire_if_idle())
         try:
             async for item in socket:

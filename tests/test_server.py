@@ -177,6 +177,7 @@ async def test_live_connection_and_reconnect(site):
         assert hello["type"] == "hello" and hello["turns"] == []
         await socket.send_str("not json")
         await socket.send_json({"type": "ask", "text": "hi"})
+        assert (await socket.receive_json())["type"] == "question"
         assert (await socket.receive_json())["label"] == "Thinking"
         seen = rig.hub.latest
     await asyncio.sleep(0.05)

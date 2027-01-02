@@ -57,8 +57,8 @@ _REASON = re.compile(r"^Why it was flagged:\s*(.+)$", re.M)
 # What Hermes wraps around the result of a scheduled job.
 _JOB = re.compile(r"Cronjob Response: (.+)\n\(job_id: .*\)\n-+\n\n(.*?)(?:\n\nTo stop or manage this job, .*)?", re.S)
 
-# Set while Hermes handles a command Pinchlight sent, so its confirmation is not shown as an answer.
-_in_command: ContextVar[bool] = ContextVar("pinchlight_in_command", default=False)
+# The ID of the command Hermes is handling for Pinchlight, so its confirmation is not shown as an answer.
+_in_command: ContextVar[str | None] = ContextVar("pinchlight_in_command", default=None)
 
 
 def visible(command: str) -> str:
@@ -195,7 +195,9 @@ class Transport:
             return done
         if isinstance(payload, Media):
             return await self._send_media(message, payload, ours, done)
-        if _in_command.get():
+        command = _in_command.get()
+        # Words added to a turn that just ended get a turn of their own, and its answer counts.
+        if command is not None and not self.conversation.is_answering(command):
             return done
         if message.interim and message.text.startswith("```\n") and message.text.endswith("\n```"):
             # A command too long for its approval card, sent ahead of it. Saying it was not shown makes
@@ -273,9 +275,15 @@ class Transport:
         await self._pass_on(session, message_id, text, media)
 
     async def command(self, session: str | None, text: str) -> None:
-        token = _in_command.set(True)
+        await self._send_command(session, conversation.new_id(), text)
+
+    async def steer(self, session: str, message_id: str, text: str) -> None:
+        await self._send_command(session, message_id, f"/steer {text}")
+
+    async def _send_command(self, session: str | None, message_id: str, text: str) -> None:
+        token = _in_command.set(message_id)
         try:
-            await self._pass_on(session, conversation.new_id(), text)
+            await self._pass_on(session, message_id, text)
         finally:
             _in_command.reset(token)
 

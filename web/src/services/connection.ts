@@ -1,12 +1,15 @@
 /** `parts` holds where each sentence begins when a clip has several. `cue` marks "still working", not an answer. */
 export type SpeechClip = {audio: string; sentence?: string; start?: number; parts?: number[]; cue?: boolean};
 export type Turn = {question: string; answer: string};
+/** The turn Hermes works on: what it is doing, whether it already writes its answer, and for how long. */
+export type CurrentTurn = Turn & {label: string; writing: boolean; seconds: number};
 export const MEDIA_TAG = /MEDIA:(\S+)/g;
 
 export type ServerMessage =
-  | {type: 'hello'; session: string; busy: boolean; epoch?: string; latest?: number; turns?: Turn[]; current?: Turn}
+  | {type: 'hello'; session: string; busy: boolean; epoch?: string; latest?: number; turns?: Turn[]; current?: CurrentTurn}
   | {type: 'ping'}
   | {type: 'session'; session: string}
+  | {type: 'question'; text: string; new: boolean}
   | ({type: 'speak'} & SpeechClip)
   | {type: 'replay'; id: number; clips: SpeechClip[]}
   | {type: 'status'; phase: 'idle' | 'thinking' | 'tool'; label?: string}
@@ -20,7 +23,7 @@ export type ServerMessage =
   | {type: 'reset'; session?: string; reason?: string};
 
 export type ClientMessage =
-  | {type: 'ask'; text: string; images?: string[]}
+  | {type: 'ask'; text: string; images?: string[]; add?: boolean}
   | {type: 'approval'; id: string; choice: string}
   | {type: 'reply'; id: string; ok: boolean; result?: unknown; error?: string}
   | {type: 'stop'}

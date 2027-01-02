@@ -87,14 +87,20 @@ class NewerBackend(FakeBackend):
 
 class FakeGateway:
     def __init__(self):
-        self.asked, self.commands, self.conversation = [], [], None
+        self.asked, self.commands, self.steers, self.conversation = [], [], [], None
         self.confirm_stop = True
+        self.during_steer = None
 
     async def store(self, photos):
         return [data for _, data in photos]
 
     async def ask(self, session, message_id, text, photos):
         self.asked.append(SimpleNamespace(session=session, id=message_id, text=text, photos=photos))
+
+    async def steer(self, session, message_id, text):
+        self.steers.append(SimpleNamespace(session=session, id=message_id, text=text))
+        if self.during_steer:
+            await self.during_steer()
 
     async def command(self, session, text):
         self.commands.append(text)

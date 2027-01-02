@@ -20,11 +20,24 @@ body {
 }
 
 .action-page-shell {
+  position: relative;
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
   block-size: 100%;
   min-block-size: 0;
   min-inline-size: 0;
+}
+
+/* The familiar orange sign that the microphone is on. */
+.mic-dot {
+  position: absolute;
+  inset-block-start: var(--uit-spacing-large);
+  inset-inline-end: var(--uit-spacing-large);
+  z-index: 1;
+  inline-size: var(--uit-icon-small);
+  block-size: var(--uit-icon-small);
+  border-radius: var(--uit-corner-radius-full);
+  background: var(--uit-color-accent-orange);
 }
 
 .action-dock {

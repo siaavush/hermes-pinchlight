@@ -60,12 +60,18 @@ class Hub:
         socket.send(dump(hello))
         if epoch != self.epoch or after is None:
             return
-        missed = self._since(after)
-        for data in missed:
-            socket.send(data)
-        if not missed and after < self.latest:
-            # The gap has expired. A ping tells the app there is nothing left to wait for.
+        if not self.can_resume(epoch, after):
+            # Too much was missed, so the hello says how things are now. A ping tells the app there is no more.
             socket.send(dump({"type": "ping"}))
+            return
+        for data in self._since(after):
+            socket.send(data)
+
+    def can_resume(self, epoch: str | None, after: int | None) -> bool:
+        """Whether everything this app missed is still here."""
+        if epoch != self.epoch or after is None:
+            return False
+        return after >= self.latest or len(self._since(after)) == self.latest - after
 
     def detach(self, socket: Socket) -> None:
         if self._socket is socket:

@@ -319,6 +319,7 @@ function AssistantPage() {
   return (
     <Page showHeader={false} enableSystemBarInset={false}>
       <div className="action-page-shell" data-compact={compact}>
+        {state.mic ? <div className="mic-dot" role="img" aria-label="Microphone on" /> : null}
         <div className="goo-region">
           <Goo mode={mode} compact={compact} label={gooLabel} onClick={event => {
             // A pinch also clicks (detail 0); only a real pointer click talks here.

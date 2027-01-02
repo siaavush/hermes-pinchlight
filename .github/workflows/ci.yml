@@ -93,5 +93,5 @@ jobs:
         run: |
           (cd web && npm ci && npx playwright install --with-deps --only-shell chromium)
           # Two runs, so a small CI machine is not overloaded.
-          scripts/test-browser.sh assistant:connection assistant:talking
+          scripts/test-browser.sh assistant:connection assistant:talking assistant:working
           scripts/test-browser.sh assistant:timing reading webmcp idle

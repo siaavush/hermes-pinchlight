@@ -41,6 +41,7 @@ Links and sign-outs work without restarting the gateway.
 - The tone carries over between groups only with ElevenLabs (not its Eleven v3 models) and a Hermes newer than 1.1.2. Otherwise it can shift a little.
 - Hermes listens for English unless told otherwise. If you speak another language or several, set `stt.language` to `""` so your speech-to-text provider detects it.
 - With Hermes 1.1.2 or older, or a speech-to-text provider that does not report the language, `languages` can only compare alphabets, so it cannot tell English from Spanish.
+- Words you add while Hermes works reach it after its current step. Once it is writing its answer, or if your words need the camera, they stop it and start a new question.
 - `hermes send --to pinchlight` does not work, because only the running gateway is connected to the glasses.
 - The Hermes plugin SDK is in beta. A Hermes update may need a Pinchlight update.
 - Plugins must run in-process (`plugins.isolation: in_process`, the default). Hermes does not run chat channels in an isolated host.

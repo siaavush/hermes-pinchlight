@@ -343,3 +343,117 @@ async def test_replay_of_an_older_turn_leaves_the_live_one_alone(rig):
     replay = rig.socket.of("replay")[0]
     assert replay["id"] == 7 and [c["start"] for c in replay["clips"]] == [0, 9]
     assert rig.talk.busy
+
+
+async def test_words_added_during_a_tool_go_to_the_running_turn(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "x")
+    await rig.talk.handle({"type": "ask", "text": "the one to Oslo", "add": True})
+    assert [s.text for s in rig.gateway.steers] == ["the one to Oslo"] and rig.gateway.commands == []
+    assert rig.socket.of("question")[-1] == {
+        "type": "question",
+        "text": "flight?\nthe one to Oslo",
+        "new": False,
+        "seq": rig.socket.of("question")[-1]["seq"],
+    }
+    await rig.answer("At ten.")
+    assert rig.talk.hello(history=True)["turns"] == [{"question": "flight?\nthe one to Oslo", "answer": "At ten."}]
+
+
+async def test_added_words_wait_for_the_first_sign_of_life(rig):
+    await rig.talk.ask("flight?")
+    await rig.talk.ask("Oslo", add=True)
+    await rig.talk.ask("tomorrow", add=True)
+    assert rig.gateway.steers == []
+    rig.talk.on_tool_started("t1", "terminal", "x")
+    await until(lambda: [s.text for s in rig.gateway.steers] == ["Oslo\ntomorrow"])
+
+
+async def test_words_added_too_late_get_their_answer_after_the_first_one(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "x")
+    await rig.talk.ask("and hotel?", add=True)
+    rig.talk.on_delta("t1", "At ten.")
+    rig.talk.on_delta("helper", "ghost")
+    rig.talk.on_final("At ten.")
+    rig.talk.on_delta("t2", "The Grand.")
+    rig.talk.on_delta("t1", "ghost")
+    rig.talk.on_final("The Grand.")
+    await rig.talk.on_finished(rig.gateway.asked[0].id, "success")
+    assert rig.said() == ["At ten.", "The Grand."]
+    assert "".join(m["text"] for m in rig.socket.of("delta")) == "At ten.\n\nThe Grand."
+    assert rig.socket.of("final")[-1]["text"] == "At ten.\n\nThe Grand."
+    assert rig.socket.of("speak")[-1]["start"] == 9
+
+
+async def test_words_added_while_the_answer_is_written_start_a_new_question(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_delta("t1", "At ten")
+    await rig.talk.ask("and hotel?", add=True)
+    assert rig.gateway.commands == ["/stop"] and rig.gateway.asked[-1].text == "and hotel?"
+    assert rig.socket.of("question")[-1]["new"] is True
+
+
+async def test_words_the_turn_never_took_become_the_next_question(rig):
+    await rig.talk.ask("flight?")
+    await rig.talk.ask("and hotel?", add=True)
+    rig.talk.on_final("At ten.")
+    await rig.talk.on_finished(rig.gateway.asked[0].id, "success")
+    await until(lambda: len(rig.gateway.asked) == 2)
+    assert rig.gateway.asked[1].text == "and hotel?" and rig.gateway.commands == []
+    assert rig.talk.hello(history=True)["turns"] == [{"question": "flight?", "answer": "At ten."}]
+
+
+async def test_a_turn_made_of_late_words_is_followed(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "x")
+
+    async def ends_meanwhile():
+        rig.talk.on_final("At ten.")
+        await rig.talk.on_finished(rig.gateway.asked[0].id, "success")
+        steer = rig.gateway.steers[0]
+        assert rig.talk.is_answering(steer.id)
+        rig.talk.on_delta("t2", "The Grand.")
+        rig.talk.on_final("The Grand.")
+
+    rig.gateway.during_steer = ends_meanwhile
+    await rig.talk.ask("and hotel?", add=True)
+    assert [m["text"] for m in rig.socket.of("final")] == ["At ten.", "The Grand."]
+    assert rig.socket.of("question")[-1]["text"] == "and hotel?" and not rig.talk.busy
+
+
+async def test_late_words_hermes_starts_on_its_own_are_followed(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "x")
+    await rig.talk.ask("and hotel?", add=True)
+    await rig.answer("At ten.")
+    steer = rig.gateway.steers[0]
+    rig.talk.on_started(steer.id)
+    rig.talk.on_delta("t2", "The Grand.")
+    rig.talk.on_final("The Grand.")
+    await rig.talk.on_finished(steer.id, "success")
+    assert rig.socket.of("final")[-1]["text"] == "The Grand." and not rig.talk.busy
+
+
+async def test_saying_stop_while_adding_cancels(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "x")
+    await rig.talk.ask("stop", add=True)
+    assert rig.gateway.commands == ["/stop"] and rig.gateway.steers == [] and not rig.talk.busy
+
+
+async def test_opening_during_work_tells_what_it_does(rig):
+    await rig.talk.ask("flight?")
+    rig.talk.on_tool_started("t1", "terminal", "notmuch search")
+    current = rig.talk.hello(history=True)["current"]
+    assert current["label"] == "Checking email" and current["writing"] is False and current["question"] == "flight?"
+    rig.talk.on_tool_finished("t1")
+    rig.talk.on_delta("t1", "At")
+    assert rig.talk.hello(history=True)["current"]["writing"] is True
+
+
+async def test_opening_shows_the_waiting_approval(rig):
+    ask_approval(rig, "a")
+    before = len(rig.socket.of("approval"))
+    rig.talk.opened()
+    assert len(rig.socket.of("approval")) == before + 1

@@ -105,6 +105,9 @@ async def test_hub_replays_only_missed_messages_and_never_requests():
     late = FakeSocket()
     hub.attach(late, {"type": "hello"}, hub.epoch, 1)
     assert [m["type"] for m in late.sent] == ["hello", "ping"]
+    assert not hub.can_resume(hub.epoch, 1) and hub.can_resume(hub.epoch, 2)
+    hub.send({"type": "delta", "text": "three"})
+    assert hub.can_resume(hub.epoch, 2) and not hub.can_resume(hub.epoch, 1)
 
 
 async def test_hub_requests():

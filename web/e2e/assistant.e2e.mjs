@@ -1,5 +1,6 @@
 // End-to-end check against tests/stack.py: a real gateway with a scripted model.
 // Uses Chromium's fake camera and microphone. Never talks to your own Hermes.
+import {readFileSync} from 'node:fs';
 import {newConversation, openApp, stack} from './fake-mic.mjs';
 
 const {url} = stack;
@@ -514,8 +515,124 @@ try {
     });
   }
 
+  if (runs('working')) {
+    const dot = page.getByLabel('Microphone on');
+    const work = page.getByText('Checking your home');
+    const answer = page.getByText('The attic light is on.');
+    const stops = [];
+    page.on('websocket', socket => socket.on('framesent', frame => {
+      if (/"type":"stop"/.test(frame.payload)) stops.push(frame.payload);
+    }));
+
+    await step('an orange dot shows exactly while the microphone is on', async () => {
+      if (await dot.count()) throw new Error('Dot shown before listening');
+      await pinch('hello dot');
+      await dot.waitFor({timeout: 2000});
+      const look = await dot.evaluate(element => {
+        const {x, y, width, height} = element.getBoundingClientRect();
+        return {color: getComputedStyle(element).backgroundColor, top: element === document.elementFromPoint(x + width / 2, y + height / 2)};
+      });
+      if (look.color !== 'rgb(235, 110, 0)' || !look.top) throw new Error(`Dot: ${JSON.stringify(look)}`);
+      await page.screenshot({path: '.wearables-test/listening-compact.png'});
+      await page.getByText('hello dot').waitFor({timeout: 10_000});
+      if (await dot.count()) throw new Error('Dot still shown after listening');
+      await page.getByText('Hello from mock Hermes.').waitFor({timeout: 10_000});
+    });
+
+    await step('pinching during work and saying nothing lets it go on', async () => {
+      await pinch('is the attic light on');
+      await work.waitFor({timeout: 10_000});
+      await pinch('');
+      await dot.waitFor({timeout: 2000});
+      if (!(await work.count())) throw new Error('The work is hidden while listening');
+      await page.screenshot({path: '.wearables-test/listening-working.png'});
+      await page.waitForTimeout(700);
+      await page.keyboard.press('Enter');
+      await page.getByText('Still working', {exact: true}).waitFor({timeout: 5000});
+      await work.waitFor({timeout: 2000});
+      await answer.waitFor({timeout: 15_000});
+      await button('Read aloud').waitFor({timeout: 10_000});
+    });
+
+    await step('words said during work are added to it', async () => {
+      await pinch('is the attic light on');
+      await work.waitFor({timeout: 10_000});
+      await pinch('hello lamp');
+      await page.getByText('is the attic light on\nhello lamp').waitFor({timeout: 10_000});
+      await work.waitFor({timeout: 1000});
+      await page.getByText('Hello from mock Hermes.').waitFor({timeout: 20_000});
+      await button('Read aloud').waitFor({timeout: 10_000});
+    });
+
+    await step('reopening the app during work shows it, and the answer comes', async () => {
+      await pinch('is the attic light on');
+      await work.waitFor({timeout: 10_000});
+      await page.goto('about:blank');
+      await page.goto(url);
+      await work.waitFor({timeout: 5000});
+      await page.getByText('is the attic light on', {exact: true}).waitFor({timeout: 1000});
+      await page.screenshot({path: '.wearables-test/reopened-working.png'});
+      const before = audioCalls;
+      await answer.waitFor({timeout: 15_000});
+      await waitFor(async () => audioCalls > before, 5000, 'the answer to be spoken');
+      await button('Read aloud').waitFor({timeout: 10_000});
+    });
+
+    await step('reopening the app shows an approval that waits', async () => {
+      await pinch('approve deleting the old files');
+      await button('Approve').waitFor({timeout: 10_000});
+      await page.goto('about:blank');
+      await page.goto(url);
+      await button('Approve').click({timeout: 5000});
+      await page.getByText('Deleted.').waitFor({timeout: 10_000});
+      await button('Read aloud').waitFor({timeout: 10_000});
+    });
+
+    await step('coming back after a long time shows what changed meanwhile', async () => {
+      const hello = {type: 'hello', session: JSON.parse(readFileSync(stack.session, 'utf8')).sessionKey, busy: true};
+      const turns = [{question: 'earlier question', answer: 'earlier answer'}];
+      const current = {question: 'new work', answer: '', label: 'Browsing', writing: false, seconds: 700};
+      await page.evaluate(message => window.__push(message), {...hello, turns, current});
+      await page.getByText('new work').waitFor({timeout: 3000});
+      await page.getByText('Browsing', {exact: true}).waitFor({timeout: 1000});
+      await page.evaluate(message => window.__push(message), {...hello, turns, busy: false});
+      await page.getByText('earlier answer').waitFor({timeout: 3000});
+      await button('Read aloud').waitFor({timeout: 3000});
+    });
+
+    if (stops.length) throw new Error('A pinch stopped Hermes');
+
+    await step('saying stop during work cancels it', async () => {
+      await pinch('is the attic light on');
+      await work.waitFor({timeout: 10_000});
+      await pinch('stop');
+      await work.waitFor({state: 'detached', timeout: 12_000});
+      await page.waitForTimeout(12_000);
+      if (await answer.count()) throw new Error('The cancelled work still answered');
+    });
+
+    await step('a pinch silences the answer being read, and its text still arrives', async () => {
+      const before = audioCalls;
+      await pinch('what is the weather like');
+      await waitFor(async () => audioCalls > before, 10_000, 'speech');
+      await page.keyboard.press('Enter');
+      await dot.waitFor({timeout: 2000});
+      const silenced = audioCalls;
+      await page.waitForTimeout(600);
+      await page.keyboard.press('Enter');
+      await page.getByText(/Bring sunglasses/).waitFor({timeout: 10_000});
+      await button('Read aloud').waitFor({timeout: 5000});
+      await page.waitForTimeout(1500);
+      if (audioCalls > silenced) throw new Error('The silenced answer went on');
+      await button('Read aloud').click();
+      await waitFor(async () => audioCalls > silenced, 5000, 'Read aloud');
+    });
+  }
+
   if (runs('timing')) {
     await step('a slow answer comes with a chime, and the server log says it was shown and heard', async () => {
+      // A page opened while an answer is still coming logs that answer too.
+      await button('Read aloud').waitFor({timeout: 10_000});
       const slow = await context.newPage();
       const logged = [];
       let asked = 0;

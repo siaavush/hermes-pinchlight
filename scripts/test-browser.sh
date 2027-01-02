@@ -4,7 +4,7 @@
 set -uo pipefail
 cd "$(dirname "$0")/.."
 suites=("$@")
-[ $# -gt 0 ] || suites=(assistant:connection assistant:talking assistant:timing reading webmcp idle)
+[ $# -gt 0 ] || suites=(assistant:connection assistant:talking assistant:working assistant:timing reading webmcp idle)
 out="$(mktemp -d)"
 stacks=()
 cleanup() {

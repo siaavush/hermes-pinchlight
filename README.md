@@ -82,8 +82,9 @@ Apart from turning on Developer Mode, you only need the Meta AI app for step 4, 
 
 | Do this | To |
 |---|---|
-| **Pinch once** | Talk. Silence or another pinch sends |
-| **Pinch while Hermes is busy or speaking** | Stop it and talk |
+| **Pinch once** | Talk. Silence or another pinch sends. An orange dot shows that the microphone is on |
+| **Pinch while Hermes works** | Add something. It takes your words into account, and goes on if you say nothing. Say "stop" to cancel |
+| **Pinch while Hermes speaks** | Silence it and talk |
 | **Pinch three times** | Start a new conversation. This also happens after 30 minutes of silence |
 | **Swipe left or right** | Look through earlier questions and answers |
 

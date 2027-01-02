@@ -197,6 +197,57 @@ async def test_stop_and_new_question(glasses):
     assert not [m for m in glasses.seen if m["type"] in ("final", "error") and "Hello" not in str(m)]
 
 
+async def test_words_added_while_a_tool_runs_join_the_same_answer(glasses, stack):
+    await glasses.say("is the attic light on")
+    await glasses.next("status", label="Checking your home")
+    await glasses.say("hello lamp", add=True)
+    assert (await glasses.next("question"))["text"] == "is the attic light on\nhello lamp"
+    final = await glasses.next("final")
+    assert final["text"] == "Hello from mock Hermes."
+    asked = json.dumps(stack.model.main_requests()[-1]["messages"])
+    assert "hello lamp" in asked and "ha_light_state" in asked
+    await glasses.say("hello again")
+    assert (await glasses.next("question"))["new"] is True
+    await glasses.next("final")
+    assert len([m for m in glasses.seen if m["type"] == "final"]) == 1
+
+
+async def test_words_added_before_hermes_starts_are_answered_too(glasses):
+    await glasses.say("how is the weather")
+    await glasses.say("hello early", add=True)
+    final = await glasses.next("final")
+    assert final["text"].startswith("It is sunny") and final["text"].endswith("Hello from mock Hermes.")
+
+
+async def test_stop_works_after_words_were_added(glasses):
+    await glasses.say("is the attic light on")
+    await glasses.next("status", label="Checking your home")
+    await glasses.say("hello lamp", add=True)
+    await glasses.next("question", new=False)
+    await glasses.say("stop", add=True)
+    await glasses.next("status", phase="idle")
+    await glasses.say("hello")
+    assert (await glasses.next("final"))["text"] == "Hello from mock Hermes."
+    assert len([m for m in glasses.seen if m["type"] == "final"]) == 1
+
+
+async def test_reopening_shows_the_work_and_the_waiting_approval(glasses, stack):
+    await glasses.say("is the attic light on")
+    await glasses.next("status", label="Checking your home")
+    async with glasses.web.ws_connect("/ws") as live:
+        app = Glasses(stack, live)
+        current = (await app.next("hello"))["current"]
+        assert current["question"] == "is the attic light on" and current["label"] == "Checking your home"
+        assert (await app.next("final"))["text"] == "The attic light is on."
+        await app.say("delete my notes")
+        asked = await app.next("approval")
+        async with glasses.web.ws_connect("/ws") as again:
+            app = Glasses(stack, again)
+            assert (await app.next("approval"))["id"] == asked["id"]
+            await again.send_json({"type": "approval", "id": asked["id"], "choice": "once"})
+            assert (await app.next("final"))["text"] == "Deleted."
+
+
 async def test_image_in_an_answer(glasses, stack):
     await glasses.say(f"show me {stack.picture}")
     text = (await glasses.next("final"))["text"]

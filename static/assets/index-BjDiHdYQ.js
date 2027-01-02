@@ -24403,6 +24403,7 @@ var INITIAL = {
 	speechOffset: 0,
 	busy: false,
 	speaking: false,
+	mic: false,
 	error: "",
 	card: null,
 	approval: null,
@@ -24412,6 +24413,22 @@ var INITIAL = {
 	live: null,
 	typing: false
 };
+var newQuestion = (s, question) => ({
+	past: s.answer ? [...s.past, {
+		question: s.question,
+		answer: s.answer
+	}] : s.past,
+	question,
+	answer: "",
+	speechOffset: 0,
+	card: null,
+	preview: null,
+	error: "",
+	typing: false,
+	phase: "working"
+});
+/** What the screen goes back to when listening ends without a new question. */
+var rest = (s) => s.error ? "error" : s.answer ? "answer" : s.busy ? "working" : "idle";
 function useAssistant() {
 	const [state, setState] = import_react.useState(INITIAL);
 	const update = import_react.useCallback((patch) => {
@@ -24440,12 +24457,22 @@ function useAssistant() {
 		now.played = played;
 		report(played ? "answer heard" : "answer audio failed", sinceAsked());
 	}));
+	/** The turn that is listening or being transcribed, or 0. Hermes stays quiet meanwhile. */
+	const hearing = import_react.useRef(0);
+	/** Speech that arrived while listening. */
+	const unheard = import_react.useRef([]);
+	/** The wearer pinched to silence the answer Hermes is giving. Its text still appears. */
+	const quiet = import_react.useRef(false);
+	/** Hermes is writing its answer, so new words start a new question instead of adding to the work. */
+	const writing = import_react.useRef(false);
 	/** Chimes for an answer that took long and notes that it was shown, once the app is visible. */
 	const presentAnswer = import_react.useCallback(() => {
 		const now = delivery.current;
 		if (document.visibilityState === "hidden") return;
-		if (now.chime) playReadyChime();
-		now.chime = false;
+		if (!hearing.current) {
+			if (now.chime) playReadyChime();
+			now.chime = false;
+		}
 		if (now.arrived && !now.shown) {
 			now.shown = true;
 			report("answer shown", sinceAsked());
@@ -24473,20 +24500,11 @@ function useAssistant() {
 	}, []);
 	const beginQuestion = import_react.useCallback((question) => {
 		select(null);
-		update((s) => ({
-			past: s.answer ? [...s.past, {
-				question: s.question,
-				answer: s.answer
-			}] : s.past,
-			question,
-			answer: "",
-			speechOffset: 0,
-			card: null,
-			preview: null,
-			error: "",
-			typing: false,
-			phase: "working"
-		}));
+		hearing.current = 0;
+		unheard.current = [];
+		quiet.current = writing.current = false;
+		delivery.current.chime = false;
+		update((s) => newQuestion(s, question));
 	}, [select, update]);
 	const recording = import_react.useRef(null);
 	const levelSink = import_react.useRef(null);
@@ -24495,7 +24513,7 @@ function useAssistant() {
 	const discardWhenOpen = import_react.useRef(false);
 	/** Bumped for each new question, New conversation and Stop, so late results of an older one are dropped. */
 	const turn = import_react.useRef(0);
-	/** After an interrupt, ignore the rest of the old run until the next ask. */
+	/** Ignores the rest of an old run: from stopping it until the server has the next question. */
 	const muted = import_react.useRef(false);
 	const session = import_react.useRef("");
 	const connected = import_react.useRef(false);
@@ -24503,25 +24521,57 @@ function useAssistant() {
 	/** A Stop that could not be sent while offline; it goes out on reconnect unless a new question replaces it. */
 	const pendingStop = import_react.useRef(false);
 	const capturing = () => Boolean(recording.current || opening.current);
+	const busy = import_react.useRef(false);
+	busy.current = state.busy;
+	/** Listening is over and nothing new was asked: show and say what Hermes did meanwhile. */
+	const carryOn = import_react.useCallback(() => {
+		hearing.current = 0;
+		update((s) => ({
+			phase: rest(s),
+			label: s.busy ? s.label : ""
+		}));
+		const clips = unheard.current;
+		unheard.current = [];
+		for (const clip of clips) speaker.current.enqueue(clip);
+		presentAnswer();
+	}, [presentAnswer, update]);
 	const ask = import_react.useCallback(async (text, images) => {
 		const mine = ++turn.current;
+		recording.current?.cancel();
+		const connection = link.current;
+		if (busy.current && !writing.current && !muted.current && !images) {
+			const addition = {
+				type: "ask",
+				text,
+				add: true
+			};
+			select(null);
+			update({ typing: false });
+			carryOn();
+			const added = connection?.send(addition) || await connection?.waitOpen(ASK_CONNECT_MS) && turn.current === mine && connection?.send(addition);
+			if (added) {
+				playSentChime();
+				delivery.current.heard = Date.now();
+			} else if (turn.current === mine) l$10.show("Hermes is not connected.");
+			return Boolean(added);
+		}
+		const replacing = busy.current || muted.current;
 		beginQuestion(text);
-		muted.current = false;
+		muted.current = replacing && "asked";
 		const message = {
 			type: "ask",
 			text,
 			images
 		};
-		const connection = link.current;
 		let sent = connection?.send(message) ?? false;
 		if (!sent && connection) {
 			pendingStop.current = false;
-			muted.current = true;
+			muted.current = "stopped";
 			update({ label: "Reconnecting" });
 			sent = await connection.waitOpen(ASK_CONNECT_MS) && turn.current === mine && connection.send(message);
 			if (sent) {
 				speaker.current.stop();
-				muted.current = false;
+				muted.current = "asked";
 			}
 		}
 		if (!sent) {
@@ -24550,7 +24600,12 @@ function useAssistant() {
 			approval: null
 		});
 		return true;
-	}, [beginQuestion, update]);
+	}, [
+		beginQuestion,
+		carryOn,
+		select,
+		update
+	]);
 	const reply = (id, ok, payload) => link.current?.send({
 		type: "reply",
 		id,
@@ -24579,44 +24634,100 @@ function useAssistant() {
 	}, [update]);
 	const startOver = import_react.useCallback(() => {
 		turn.current++;
-		select(null);
-		update({
+		beginQuestion("");
+		muted.current = false;
+		update((s) => ({
 			...INITIAL,
-			connected: true
-		});
+			connected: true,
+			mic: s.mic
+		}));
 		l$10.show("New conversation");
-	}, [select, update]);
+	}, [beginQuestion, update]);
+	/** Speaks a clip now, or after listening. */
+	const say = import_react.useCallback((clip) => {
+		if (browsing.current || quiet.current) return;
+		if (!hearing.current) speaker.current.enqueue(clip);
+		else if (!clip.cue) unheard.current.push(clip);
+	}, []);
 	const onMessage = import_react.useCallback((message) => {
 		switch (message.type) {
 			case "hello": {
 				const known = session.current;
 				session.current = message.session;
 				if (known && known !== message.session) startOver();
-				if (!known && message.turns) {
-					const { turns, current } = message;
-					update((s) => {
-						if (s.question) return { past: [
-							...turns,
-							...current?.answer ? [current] : [],
-							...s.past
-						] };
-						const all = current ? [...turns, current] : turns;
-						const last = all.at(-1);
-						if (!last) return {};
-						return {
-							past: all.slice(0, -1),
-							...last,
-							phase: s.phase === "idle" && last.answer ? "answer" : s.phase
-						};
+				const { turns, current } = message;
+				if (turns && muted.current === "asked") muted.current = false;
+				if (current && !muted.current) {
+					writing.current = current.writing;
+					const asked = Date.now() - current.seconds * 1e3;
+					delivery.current = {
+						asked,
+						heard: Date.now(),
+						chime: false,
+						arrived: false,
+						shown: false,
+						played: false
+					};
+				}
+				if (known === message.session && turns && (turns.length || current) && !hearing.current && !muted.current) {
+					select(null);
+					const all = current ? [...turns, current] : turns;
+					const { question, answer } = all[all.length - 1];
+					update({
+						past: all.slice(0, -1),
+						question,
+						answer,
+						speechOffset: 0,
+						error: "",
+						card: null
 					});
 				}
-				if (capturing() || muted.current) update({ busy: message.busy });
+				if (!known && turns) update((s) => {
+					if (s.question) return { past: [
+						...turns,
+						...current?.answer ? [current] : [],
+						...s.past
+					] };
+					const all = current ? [...turns, current] : turns;
+					const last = all.at(-1);
+					if (!last) return {};
+					const { question, answer } = last;
+					return {
+						past: all.slice(0, -1),
+						question,
+						answer,
+						phase: s.phase === "idle" && answer ? "answer" : s.phase
+					};
+				});
+				if (muted.current) update({ busy: message.busy });
 				else update((s) => ({
 					busy: message.busy,
-					phase: message.busy ? "working" : s.phase === "working" ? "idle" : s.phase
+					label: message.busy ? current?.label || s.label : s.label,
+					phase: hearing.current ? s.phase : message.busy || s.phase === "working" ? rest({
+						...s,
+						busy: message.busy
+					}) : s.phase
 				}));
 				return;
 			}
+			case "question":
+				muted.current = false;
+				if (message.new) {
+					update((s) => s.question === message.text && !s.answer ? {} : {
+						...newQuestion(s, message.text),
+						phase: hearing.current ? s.phase : "working"
+					});
+					delivery.current = {
+						asked: Date.now(),
+						heard: Date.now(),
+						chime: false,
+						arrived: false,
+						shown: false,
+						played: false
+					};
+					quiet.current = writing.current = false;
+				} else update({ question: message.text });
+				return;
 			case "session":
 				if (session.current !== message.session) {
 					select(null);
@@ -24625,48 +24736,62 @@ function useAssistant() {
 				session.current = message.session;
 				return;
 			case "replay":
-				if (message.id !== replay.current || capturing()) return;
+				if (message.id !== replay.current || hearing.current) return;
 				if (!message.clips.length) l$10.show("No audio available");
 				update({ speechOffset: 0 });
 				for (const clip of message.clips) speaker.current.enqueue(clip);
 				return;
 			case "speak":
-				if (muted.current || capturing()) return;
+				if (muted.current) return;
 				if (!message.cue) answerCame(false);
-				if (!browsing.current) speaker.current.enqueue(message);
+				say(message);
 				return;
 			case "status":
 				if (message.phase === "idle") {
-					if (capturing()) update({
-						busy: false,
-						approval: null
+					if (muted.current === "stopped") return;
+					muted.current = false;
+					update((s) => {
+						const now = {
+							...s,
+							busy: false,
+							label: "",
+							approval: null
+						};
+						return {
+							...now,
+							phase: hearing.current ? s.phase : rest(now)
+						};
 					});
-					else update({
-						busy: false,
-						phase: "idle",
-						label: "",
-						approval: null
-					});
-				} else if (!muted.current && !capturing()) update((s) => ({
-					busy: true,
-					label: message.label ?? "Thinking",
-					phase: s.answer ? "answer" : "working"
-				}));
+				} else if (!muted.current) {
+					quiet.current = writing.current = false;
+					const label = message.label ?? "Thinking";
+					update((s) => ({
+						busy: true,
+						label,
+						error: "",
+						phase: hearing.current ? s.phase : rest({
+							...s,
+							busy: true,
+							error: ""
+						})
+					}));
+				}
 				return;
 			case "delta":
-				if (muted.current || capturing()) return;
+				if (muted.current) return;
 				answerCame(false);
+				writing.current ||= Boolean(message.text.trim());
 				update((s) => ({
 					answer: s.answer + message.text,
-					phase: "answer"
+					phase: hearing.current ? s.phase : "answer"
 				}));
 				return;
 			case "final":
-				if (muted.current || capturing()) {
-					report("answer not shown", muted.current ? "stopped" : "listening");
-					update({ busy: false });
+				if (muted.current && !message.repeat) {
+					report("answer not shown", "stopped");
 					return;
 				}
+				muted.current = writing.current = false;
 				answerCame(true);
 				update((s) => {
 					const last = s.past.at(-1);
@@ -24680,13 +24805,13 @@ function useAssistant() {
 						} : {},
 						speechOffset: !message.audio && streamed.endsWith(final) ? streamed.length - final.length : 0,
 						answer: message.text,
-						phase: "answer",
+						phase: hearing.current ? s.phase : "answer",
 						busy: false,
 						label: "",
 						approval: null
 					};
 				});
-				if (message.audio && !browsing.current) speaker.current.enqueue({
+				if (message.audio) say({
 					audio: message.audio,
 					sentence: message.sentence ?? message.text,
 					start: message.start,
@@ -24694,13 +24819,15 @@ function useAssistant() {
 				});
 				return;
 			case "error":
+				if (muted.current === "stopped") return;
+				muted.current = writing.current = false;
 				if (!browsing.current) speaker.current.stop();
-				update({
-					phase: "error",
+				update((s) => ({
+					phase: hearing.current ? s.phase : "error",
 					error: message.message,
 					busy: false,
 					approval: null
-				});
+				}));
 				return;
 			case "approval":
 				update({ approval: {
@@ -24749,11 +24876,25 @@ function useAssistant() {
 	}, [
 		answerCame,
 		fulfilCamera,
+		say,
 		select,
 		startOver,
 		update
 	]);
+	/** Stops Hermes's work, because something else is asked. */
+	const interrupt = import_react.useCallback(() => {
+		muted.current = "stopped";
+		speaker.current.stop();
+		if (!link.current?.send({ type: "stop" })) pendingStop.current = true;
+		update({
+			speaking: false,
+			busy: false,
+			label: "",
+			approval: null
+		});
+	}, [update]);
 	const lookAndAsk = import_react.useCallback(async (text, kind) => {
+		if (busy.current) interrupt();
 		beginQuestion(text);
 		const mine = turn.current;
 		update({ label: kind === "photo" ? "Taking a photo" : "Recording" });
@@ -24765,37 +24906,42 @@ function useAssistant() {
 	}, [
 		ask,
 		beginQuestion,
+		interrupt,
 		update
 	]);
 	const dispatch = import_react.useCallback(async (text) => {
 		const intent = detectIntent(text);
-		if (intent === "type") update({
-			phase: "idle",
-			label: "",
-			typing: true
-		});
-		else if (intent) await lookAndAsk(text, intent);
+		if (intent === "type") {
+			carryOn();
+			update({ typing: true });
+		} else if (intent) await lookAndAsk(text, intent);
 		else await ask(text);
 	}, [
 		ask,
+		carryOn,
 		lookAndAsk,
 		update
 	]);
 	/**
-	* Records one question. Trailing silence or another pinch ends it.
+	* Records one question. Trailing silence or another pinch ends it. Hermes goes on with its work meanwhile.
 	*/
 	const capture = import_react.useCallback(async () => {
 		const mine = ++turn.current;
 		const stale = () => turn.current !== mine;
+		const nothingSaid = (why) => {
+			l$10.show(busy.current ? "Still working" : why);
+			carryOn();
+		};
 		select(null);
-		update({
+		hearing.current = mine;
+		update((s) => ({
 			phase: "listening",
-			label: "Listening",
+			label: s.busy ? s.label : "Listening",
 			error: "",
 			speaking: false,
 			card: null,
 			typing: false
-		});
+		}));
 		try {
 			opening.current = true;
 			stopWhenOpen.current = false;
@@ -24807,6 +24953,8 @@ function useAssistant() {
 				opening.current = false;
 			});
 			recording.current = take;
+			update({ mic: true });
+			take.done.then(() => update({ mic: false }));
 			if (stopWhenOpen.current) {
 				if (discardWhenOpen.current) take.cancel();
 				else take.stop();
@@ -24815,51 +24963,34 @@ function useAssistant() {
 			recording.current = null;
 			if (stale()) return;
 			if (!audio) {
-				update((s) => ({
-					phase: s.answer ? "answer" : "idle",
-					label: ""
-				}));
-				l$10.show("Didn't catch that");
+				nothingSaid("Didn't catch that");
 				return;
 			}
-			update({
+			update((s) => ({
 				phase: "transcribing",
-				label: "Transcribing"
-			});
+				label: s.busy ? s.label : "Transcribing"
+			}));
 			const text = cleanSpeech(await transcribe(audio));
 			if (stale()) return;
 			if (!text) {
-				update((s) => ({
-					phase: s.answer ? "answer" : "idle",
-					label: ""
-				}));
-				l$10.show("Didn't catch that");
+				nothingSaid("Didn't catch that");
 				return;
 			}
 			await dispatch(text);
 		} catch (error) {
 			recording.current = null;
 			if (stale()) return;
-			update({
-				phase: "error",
-				error: error instanceof Error ? error.message : "Microphone failed."
-			});
+			const why = error instanceof Error ? error.message : "Microphone failed.";
+			if (busy.current) l$10.show(why);
+			else update({ error: why });
+			carryOn();
 		}
 	}, [
+		carryOn,
 		dispatch,
 		select,
 		update
 	]);
-	const interrupt = import_react.useCallback(() => {
-		muted.current = true;
-		speaker.current.stop();
-		if (!link.current?.send({ type: "stop" })) pendingStop.current = true;
-		update({
-			speaking: false,
-			busy: false,
-			label: ""
-		});
-	}, [update]);
 	/** Start listening, or send what was said so far. */
 	const listen = import_react.useCallback(async () => {
 		if (recording.current) {
@@ -24872,39 +25003,30 @@ function useAssistant() {
 		}
 		await capture();
 	}, [capture]);
-	const busy = import_react.useRef(false);
-	busy.current = state.busy;
 	const reconnect = import_react.useCallback(() => {
 		link.current?.close();
 		link.current?.connect();
 	}, []);
-	/** Pinch: listen (cutting off any answer), or send what was said so far. */
+	/** Pinch: silence Hermes and listen, or send what was said so far. Only words change what Hermes works on. */
 	const tap = import_react.useCallback(() => {
 		if (capturing()) {
 			listen();
 			return;
 		}
 		if (!connected.current) link.current?.retryNow();
-		if (speaker.current.playing || busy.current) interrupt();
+		if (speaker.current.playing && (writing.current || !busy.current)) quiet.current = true;
 		capture();
-	}, [
-		capture,
-		interrupt,
-		listen
-	]);
+	}, [capture, listen]);
 	/** Drop whatever is being recorded or transcribed, without sending it. */
 	const cancel = import_react.useCallback(() => {
 		turn.current++;
-		update((s) => s.phase === "listening" || s.phase === "transcribing" ? {
-			phase: s.answer ? "answer" : "idle",
-			label: ""
-		} : {});
+		if (hearing.current) carryOn();
 		if (recording.current) recording.current.cancel();
 		else if (opening.current) {
 			stopWhenOpen.current = true;
 			discardWhenOpen.current = true;
 		}
-	}, [update]);
+	}, [carryOn]);
 	const setTyping = import_react.useCallback((typing) => update({ typing }), [update]);
 	const index = selected ?? state.past.length;
 	const previous = state.past[index];
@@ -24939,20 +25061,6 @@ function useAssistant() {
 			text: shown.answer
 		});
 	}, [shown.answer]);
-	const stop = import_react.useCallback(() => {
-		turn.current++;
-		replay.current++;
-		muted.current = true;
-		recording.current?.cancel();
-		speaker.current.stop();
-		link.current?.send({ type: "stop" });
-		update((s) => ({
-			speaking: false,
-			busy: false,
-			phase: s.answer ? "answer" : "idle",
-			label: ""
-		}));
-	}, [update]);
 	const approve = import_react.useCallback((id, yes) => {
 		link.current?.send({
 			type: "approval",
@@ -25051,10 +25159,8 @@ function useAssistant() {
 		browse,
 		follow,
 		ask,
-		listen,
 		tap,
 		cancel,
-		stop,
 		approve,
 		answerConfirm,
 		takePhotoForHermes,
@@ -25397,6 +25503,11 @@ function AssistantPage() {
 			className: "action-page-shell",
 			"data-compact": compact,
 			children: [
+				state.mic ? /* @__PURE__ */ import_jsx_runtime.jsx("div", {
+					className: "mic-dot",
+					role: "img",
+					"aria-label": "Microphone on"
+				}) : null,
 				/* @__PURE__ */ import_jsx_runtime.jsx("div", {
 					className: "goo-region",
 					children: /* @__PURE__ */ import_jsx_runtime.jsx(Goo, {
